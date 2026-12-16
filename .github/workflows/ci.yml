@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ap2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ap2
+
+      # `ap2` depends on `ucp` through `[tool.uv.sources] ucp = { path = "../ucp" }`.
+      # A public agentsku/ucp needs no secret; if it is private, add a read-only
+      # fine-grained token as the `UCP_READ_TOKEN` repository secret.
+      - uses: actions/checkout@v4
+        with:
+          repository: agentsku/ucp
+          path: ucp
+          token: ${{ secrets.UCP_READ_TOKEN || github.token }}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version-file: ap2/.python-version
+          cache-dependency-glob: ap2/uv.lock
+
+      - name: Install dependencies (all extras)
+        run: uv sync --frozen --all-extras
+
+      - name: Lint & format check (ruff)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Check runtime dependencies
+        run: uv run deptry src
+
+      - name: Type check (ty)
+        run: uv run ty check
+
+      - name: Test & coverage (>=95%)
+        run: uv run pytest

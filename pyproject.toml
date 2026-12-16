@@ -1,0 +1,88 @@
+[project]
+name = "ap2"
+version = "0.1.0"
+description = "Agent Payments Protocol (AP2 v0.2) for Python — SD-JWT open/closed checkout & payment mandates, receipts, role verifiers, and the UCP `dev.ucp.common.payment.ap2_mandate` extension."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.15"
+keywords = [
+    "ap2",
+    "agent-payments-protocol",
+    "ucp",
+    "agentic-commerce",
+    "sd-jwt",
+    "mandates",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+dependencies = [
+    "pydantic>=2.14,<3",
+    "ucp>=0.1.0,<0.2",
+]
+
+[project.optional-dependencies]
+http = ["ucp[http]>=0.1.0,<0.2"]
+all = ["ucp[all]>=0.1.0,<0.2"]
+
+[project.urls]
+Homepage = "https://github.com/agentsku/ap2"
+Repository = "https://github.com/agentsku/ap2"
+Issues = "https://github.com/agentsku/ap2/issues"
+
+[dependency-groups]
+dev = [
+    "deptry>=0.25.1",
+    "hypothesis>=6.173.2",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "pytest-cov>=7.1",
+    "ruff>=0.17.7",
+    "ty>=1.4",
+]
+
+[tool.uv.sources]
+# Sibling checkout of github.com/agentsku/ucp; CI checks both repos out side by side.
+ucp = { path = "../ucp", editable = true }
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--cov=ap2 --cov-report=term-missing"
+
+[tool.coverage.run]
+branch = true
+source = ["src/ap2"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.",
+]
+
+[tool.ruff]
+target-version = "py315"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
