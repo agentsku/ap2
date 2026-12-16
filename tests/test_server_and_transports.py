@@ -8,16 +8,12 @@ from ucp.core import (
     UCPError,
 )
 from ucp.jose import LocalSigner
-from ucp.server import (
-    InMemoryOutboxStore,
-    KeyRing,
-    Shop,
-    dispatch_outbox,
-)
+from ucp.server import KeyRing, Shop, dispatch_outbox
 from ucp.testing import (
     FakeCatalogPort,
     FakeCheckoutPort,
 )
+from ucp.testing.stores import FakeOutboxStore
 
 from ap2 import (
     AllowedMerchantsConstraint,
@@ -256,7 +252,7 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
     # Outbox retry when first attempt returns 500
     from ucp.server import OutboxEvent
 
-    outbox = InMemoryOutboxStore()
+    outbox = FakeOutboxStore()
     await outbox.enqueue(
         OutboxEvent(
             event_id="evt-retry-1",

@@ -6,6 +6,7 @@ from ucp.jose import LocalSigner, published_jwks
 from ucp.protocol import verify_order_webhook
 from ucp.server import KeyRing, RequestPipeline, Shop, dispatch_outbox
 from ucp.testing import FakeAgentIdentity, FakePaymentPort, StaticProfileFetcher, create_fake_shop
+from ucp.testing.stores import FakeIdempotencyStore
 from ucp.transports import rest
 from ucp.transports._asgi import decode_asgi_headers, read_asgi_body
 
@@ -44,7 +45,11 @@ async def test_signed_checkout_rotation_and_webhook():
     shop = create_fake_ap2_shop(user_keys=buyer, payment_mode="timeout")
     old = LocalSigner.generate(kid="old")
     shop.keys = KeyRing(old)
-    pipeline = RequestPipeline(shop, profile_fetcher=StaticProfileFetcher({agent.profile_url: doc}))
+    pipeline = RequestPipeline(
+        shop,
+        profile_fetcher=StaticProfileFetcher({agent.profile_url: doc}),
+        idempotency=FakeIdempotencyStore(),
+    )
     app = rest.create_app(shop, pipeline=pipeline, mcp_path="/mcp")
     async with (
         httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,

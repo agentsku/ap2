@@ -12,22 +12,14 @@ from ucp.client.profile_fetcher import _SSRFGuardedBackend
 from ucp.core import RequestContext
 from ucp.jose import JOSEError, JWSAlgorithm, LocalSigner, published_jwks
 from ucp.protocol import sign_order_webhook, verify_order_webhook
-from ucp.server import (
-    InMemoryAuditStore,
-    InMemoryIdempotencyStore,
-    InMemoryOutboxStore,
-    KeyRing,
-    OutboxEvent,
-    PipelineConfig,
-    RequestPipeline,
-    dispatch_outbox,
-)
+from ucp.server import KeyRing, OutboxEvent, PipelineConfig, RequestPipeline, dispatch_outbox
 from ucp.testing import (
     FakeAgentIdentity,
     StaticProfileFetcher,
     assert_signer_contract,
     create_fake_shop,
 )
+from ucp.testing.stores import FakeAuditStore, FakeIdempotencyStore, FakeOutboxStore
 from ucp.transports import rest
 
 from ap2 import (
@@ -226,6 +218,7 @@ async def test_ssrf_backend_multi_ip_fallback_and_discovered_shop_ap2_helper() -
     pipe = RequestPipeline(
         shop,
         profile_fetcher=StaticProfileFetcher({agent.profile_url: agent.profile_document()}),
+        idempotency=FakeIdempotencyStore(),
     )
     app = rest.create_app(shop, pipeline=pipe)
     async with (
@@ -360,7 +353,11 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
     shop.keys = kms_merchant
     kms_merchant.sign_calls = 0
     agent_url = "https://agent.example/.well-known/ucp"
-    pipe = RequestPipeline(shop, profile_fetcher=StaticProfileFetcher({agent_url: agent_doc}))
+    pipe = RequestPipeline(
+        shop,
+        profile_fetcher=StaticProfileFetcher({agent_url: agent_doc}),
+        idempotency=FakeIdempotencyStore(),
+    )
     app = rest.create_app(shop, pipeline=pipe)
 
     now = datetime.now(UTC)
@@ -436,7 +433,7 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
     )
     assert receipt.result == "success"
 
-    outbox = InMemoryOutboxStore()
+    outbox = FakeOutboxStore()
     await outbox.enqueue(
         OutboxEvent("evt-kms", "https://agent.example/hook", {"id": "o1"}, now.timestamp())
     )
@@ -512,20 +509,20 @@ async def test_ap2_receipt_helpers_and_production_store_guardrails() -> None:
     shop = create_fake_shop()
     prod = PipelineConfig.production()
 
-    class PersistentIdem(InMemoryIdempotencyStore):
+    class PersistentIdem(FakeIdempotencyStore):
         is_in_memory = False
 
-    class PersistentAudit(InMemoryAuditStore):
+    class PersistentAudit(FakeAuditStore):
         is_in_memory = False
 
     with pytest.raises(ValueError, match="IdempotencyStore"):
         RequestPipeline(shop, config=prod)
     with pytest.raises(ValueError, match="IdempotencyStore"):
-        RequestPipeline(shop, config=prod, idempotency=InMemoryIdempotencyStore())
+        RequestPipeline(shop, config=prod, idempotency=FakeIdempotencyStore())
     with pytest.raises(ValueError, match="AuditStore"):
         RequestPipeline(shop, config=prod, idempotency=PersistentIdem())
     with pytest.raises(ValueError, match="AuditStore"):
-        RequestPipeline(shop, config=prod, idempotency=PersistentIdem(), audit=InMemoryAuditStore())
+        RequestPipeline(shop, config=prod, idempotency=PersistentIdem(), audit=FakeAuditStore())
     with pytest.raises(ValueError, match="ProfileFetcher"):
         RequestPipeline(shop, config=prod, idempotency=PersistentIdem(), audit=PersistentAudit())
     ok_pipe = RequestPipeline(

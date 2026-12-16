@@ -25,7 +25,6 @@ from ap2 import (
     AmountRangeConstraint,
     BudgetConstraint,
     ClosedPaymentMandate,
-    InMemoryPaymentLedger,
     MandateVerificationError,
     OpenPaymentMandate,
     Party,
@@ -56,7 +55,7 @@ from ap2.sdjwt import (
     make_disclosure,
     resolve_delegate_payload,
 )
-from ap2.testing import DEMO_MERCHANT, create_fake_ap2_shop
+from ap2.testing import DEMO_MERCHANT, FakePaymentLedger, create_fake_ap2_shop
 from ap2.ucp import (
     AP2ClientExtension,
     AP2Extension,
@@ -143,7 +142,7 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
         user_jwk=USER.public_jwk(),
         nonce="p-1",
         checkout=verified,
-        ledger=InMemoryPaymentLedger(),
+        ledger=FakePaymentLedger(),
         now=NOW,
         mode="human_not_present",
     )
@@ -189,7 +188,7 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
             user_jwk=USER.public_jwk(),
             nonce="p-2",
             checkout=foreign,
-            ledger=InMemoryPaymentLedger(),
+            ledger=FakePaymentLedger(),
             now=NOW,
         )
 

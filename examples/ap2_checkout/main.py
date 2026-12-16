@@ -15,7 +15,7 @@ from ucp.client import UCPClient
 from ucp.core import RequestContext
 from ucp.jose import LocalSigner
 from ucp.server import RequestPipeline
-from ucp.testing import FakeAgentIdentity, StaticProfileFetcher
+from ucp.testing import FakeAgentIdentity, FakeIdempotencyStore, StaticProfileFetcher
 
 from ap2 import PaymentInstrument
 from ap2.testing import DEMO_MERCHANT, create_fake_ap2_shop
@@ -38,7 +38,9 @@ async def main() -> None:
     shop = create_fake_ap2_shop(user_keys=BuyerKeys(buyer))
     agent = FakeAgentIdentity.create()
     pipe = RequestPipeline(
-        shop, profile_fetcher=StaticProfileFetcher({agent.profile_url: agent.profile_document()})
+        shop,
+        profile_fetcher=StaticProfileFetcher({agent.profile_url: agent.profile_document()}),
+        idempotency=FakeIdempotencyStore(),  # use a shared, persistent store in production
     )
     app = shop.asgi_app(public_base_url="https://shop.example", pipeline=pipe)
 

@@ -20,7 +20,6 @@ from ap2 import (
     AmountRangeConstraint,
     BudgetConstraint,
     ExecutionDateConstraint,
-    InMemoryPaymentLedger,
     LineItemRequirement,
     LineItemsConstraint,
     LocalSigner,
@@ -52,6 +51,7 @@ from ap2.sdjwt import (
     make_disclosure,
     resolve_delegate_payload,
 )
+from ap2.testing import FakePaymentLedger
 from ap2.ucp import sign_merchant_authorization, verify_merchant_authorization
 
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
@@ -157,7 +157,7 @@ async def test_human_present_checkout_and_payment_flow() -> None:
         pay_presentation,
         user_jwk=USER.public_jwk(),
         nonce="p-1",
-        ledger=InMemoryPaymentLedger(),
+        ledger=FakePaymentLedger(),
         checkout=verified,
         now=NOW,
     )
@@ -231,7 +231,7 @@ async def test_human_present_checkout_and_payment_flow() -> None:
     ):
         pres = await close_mandate(mandate, signer=USER, nonce="p-1", issued_at=NOW)
         await _fails("invalid_mandate", match, lambda pres=pres: verify_payment_mandate(
-            pres, user_jwk=USER.public_jwk(), nonce="p-1",ledger=InMemoryPaymentLedger(), checkout=verified, now=NOW))  # fmt: skip
+            pres, user_jwk=USER.public_jwk(), nonce="p-1",ledger=FakePaymentLedger(), checkout=verified, now=NOW))  # fmt: skip
 
 
 async def test_human_not_present_delegated_checkout() -> None:
@@ -714,7 +714,7 @@ async def test_payment_constraints() -> None:
 
 
 async def test_atomic_payment_history_and_replay():
-    ledger = InMemoryPaymentLedger()
+    ledger = FakePaymentLedger()
     opened = await issue_open_mandate(
         OpenPaymentMandate(
             constraints=(

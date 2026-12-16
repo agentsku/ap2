@@ -20,7 +20,6 @@ from collections import deque
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from threading import Lock
 from typing import Any, Protocol
 
 from pydantic import BaseModel, StrictInt, ValidationError
@@ -728,6 +727,13 @@ def verify_receipt(
 
 
 class PaymentLedger(Protocol):
+    """Durable, atomic payment history for the Credential Provider (one per deployment).
+
+    Implementations must make replay detection, constraint validation, and spend reservation a
+    single atomic step shared by every worker (e.g. one database transaction). A test double
+    lives in `ap2.testing.FakePaymentLedger`.
+    """
+
     def reserve(
         self,
         scope: str,
@@ -738,37 +744,3 @@ class PaymentLedger(Protocol):
         validate: Callable[[PaymentContext], None],
     ) -> None:
         """Atomically reject replays, validate current history and reserve spend."""
-
-
-class InMemoryPaymentLedger:
-    """Single-process reference ledger. A failed validation consumes nothing."""
-
-    def __init__(self) -> None:
-        self._lock = Lock()
-        self._transactions: set[str] = set()
-        self._nonces: set[str] = set()
-        self._history: dict[str, PaymentContext] = {}
-
-    def reserve(
-        self,
-        scope: str,
-        mandate: ClosedPaymentMandate,
-        nonce: str,
-        at: datetime,
-        pisp: PISP | None,
-        validate: Callable[[PaymentContext], None],
-    ) -> None:
-        with self._lock:
-            if not nonce or nonce in self._nonces or mandate.transaction_id in self._transactions:
-                raise MandateVerificationError("Payment replay")
-            history = self._history.get(scope, PaymentContext())
-            amount = mandate.payment_amount
-            spent = dict(history.budget_spent)
-            spent.setdefault(amount.currency, 0)
-            count = history.prior_occurrences or 0
-            first = history.first_payment or history.last_payment
-            validate(PaymentContext(pisp, history.last_payment, count, spent, first))
-            spent[amount.currency] += amount.amount
-            self._history[scope] = PaymentContext(pisp, at, count + 1, spent, first or at)
-            self._transactions.add(mandate.transaction_id)
-            self._nonces.add(nonce)

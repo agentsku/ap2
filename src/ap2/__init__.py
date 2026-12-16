@@ -57,7 +57,6 @@ from ap2.roles import (
 )
 from ap2.sdjwt import SDJWT, minimize_presentation, parse_chain, serialize_chain
 from ap2.verifier import (
-    InMemoryPaymentLedger,
     MandateVerificationError,
     PaymentContext,
     PaymentLedger,
@@ -91,7 +90,6 @@ __all__ = [
     "ClosedCheckoutMandate",
     "ClosedPaymentMandate",
     "ExecutionDateConstraint",
-    "InMemoryPaymentLedger",
     "KeyRing",
     "LineItemRequirement",
     "LineItemsConstraint",
