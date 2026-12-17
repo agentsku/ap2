@@ -526,6 +526,9 @@ def next_recurrence_due(anchor: datetime, frequency: str, steps: int = 1) -> dat
     Anchoring on the first payment keeps month-end schedules stable: Jan 31 + 1m = Feb 28,
     + 2m = Mar 31. Wall-clock arithmetic happens in the anchor's own zone (`ZoneInfo` handles
     DST), and the result is returned in UTC. `ON_DEMAND` has no due date.
+
+    Wall-clock time is re-resolved in the anchor zone with `fold=0`, the earlier of an ambiguous
+    pair.
     """
     if anchor.utcoffset() is None:
         raise _fail("Missing recurrence timestamp")
@@ -537,7 +540,6 @@ def next_recurrence_due(anchor: datetime, frequency: str, steps: int = 1) -> dat
         local = _add_months(anchor, _RECURRENCE_MONTHS[frequency] * steps)
     else:
         raise _fail("Unknown recurrence history or frequency")
-    # Re-resolve the wall-clock time in the anchor zone (fold=0: earlier of an ambiguous pair).
     return local.replace(fold=0).astimezone(UTC)
 
 
@@ -549,6 +551,11 @@ def _check_payment_constraint(
     checkout: VerifiedCheckoutMandate | None,
     clock_skew: timedelta,
 ) -> None:
+    """Check one constraint of a closed Payment Mandate.
+
+    A `payment.reference` must name the open Checkout Mandate contained in the approved checkout's
+    delegate chain (PROTO-10); without that checkout it is unverifiable and fails closed.
+    """
     amount = mandate.payment_amount
     match constraint:
         case AmountRangeConstraint():
@@ -605,8 +612,6 @@ def _check_payment_constraint(
             if constraint.max_occurrences is not None and count >= constraint.max_occurrences:
                 raise _fail("payment.agent_recurrence max_occurrences reached")
         case PaymentReferenceConstraint():
-            # AP2: the approved checkout's delegate chain must contain the open Checkout Mandate
-            # whose hash this names (PROTO-10). Unverifiable without that checkout: fail closed.
             reference = checkout.open_reference if checkout is not None else None
             if reference is None or not _equal(constraint.conditional_transaction_id, reference):
                 raise _fail("Payment does not reference the open checkout mandate")
@@ -645,6 +650,9 @@ def verify_payment_mandate(
 
     Settlement requires a verified checkout and an atomic ledger. validation_only
     performs offline checks without reserving funds and returns reserved=False.
+
+    Spend is scoped to the signed input, so alternate encodings of the ECDSA signature cannot mint
+    a separate budget for the same delegation.
     """
     verified = _verify_chain(
         presentation,
@@ -681,8 +689,6 @@ def verify_payment_mandate(
     else:
         if ledger is None:
             raise MandateVerificationError("Payment ledger required")
-        # Scope spend to the signed input. Alternate encodings of the ECDSA
-        # signature must not mint a separate budget for the same delegation.
         scope = (
             sha256_b64url(parse_chain(presentation)[0].jwt.rsplit(".", 1)[0])
             if verified.open

@@ -25,6 +25,7 @@ Guidelines for agents working on `ap2` (Python 3.15+, AP2 `v0.2`, UCP `2026-08-2
 ## 4. Python 3.15+ Conventions & Verification
 
 - Target Python 3.15+ idioms where appropriate (PEP 810 `lazy import`, PEP 814 `frozendict`, PEP 661 `UNSET` sentinel, PEP 695 generics).
+- Document code with docstrings only: every public module, class, function and method has one (ruff `D1`), and rationale (SEC/BUG/PROTO notes, "why") lives in the docstring of the code it explains. No inline or standalone `#` comments in `src/`, `tests/` or `examples/`; only tool directives (`# noqa`, `# ty: ignore`, `# fmt: skip`, `# pragma: no cover`). `tests/test_conventions.py` enforces this.
 - Local development expects a sibling checkout of `ucp` at `../ucp` (`[tool.uv.sources]`); CI checks both repositories out side by side.
 - Run all checks before completing work:
   ```bash

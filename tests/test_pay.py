@@ -69,14 +69,19 @@ class Harness:
 
 
 async def test_pay_completes_a_human_present_ap2_checkout_in_one_call():
+    """Checks, in order:
+
+    - Verified by the extension.
+    - A completed checkout is not payable.
+    """
     async with Harness(AP2ClientExtension()) as h:
         checkout = await h.checkout()
         done = await h.shop.pay(
             checkout, signer=h.buyer, payee=DEMO_MERCHANT, instrument=CARD, handler_id="demo"
         )
         assert done.data.status == "completed" and done.data.order
-        assert done.data.raw["ap2"]["checkout_receipt"]  # verified by the extension
-        with pytest.raises(UCPError) as again:  # a completed checkout is not payable
+        assert done.data.raw["ap2"]["checkout_receipt"]
+        with pytest.raises(UCPError) as again:
             await h.shop.pay(
                 checkout, signer=h.buyer, payee=DEMO_MERCHANT, instrument=CARD, handler_id="d"
             )
@@ -84,6 +89,7 @@ async def test_pay_completes_a_human_present_ap2_checkout_in_one_call():
 
 
 async def test_pay_presents_open_mandates_for_an_autonomous_agent():
+    """Released on completion."""
     agent_mandate_key = LocalSigner.generate(kid="agent-mandate")
     async with Harness(AP2ClientExtension(signer=agent_mandate_key)) as h:
         opened = await issue_open_mandates(
@@ -100,10 +106,17 @@ async def test_pay_presents_open_mandates_for_an_autonomous_agent():
             open_mandates=opened,
         )
         assert done.data.status == "completed"
-        assert h.ext.presented() == frozenset()  # released on completion
+        assert h.ext.presented() == frozenset()
 
 
 async def test_sequential_presentation_locks_an_open_mandate_until_it_resolves():
+    """Checks, in order:
+
+    - Preparing a payment presents the open mandate; the presentation stays unresolved.
+    - Another checkout offer cannot present it meanwhile; retrying the same offer is fine.
+    - An ambiguous failure (5xx) keeps it locked.
+    - A definitive rejection (4xx) releases it, and `release()` clears it by hand.
+    """
     agent_mandate_key = LocalSigner.generate(kid="agent-mandate")
     async with Harness(AP2ClientExtension(signer=agent_mandate_key)) as h:
         opened = await issue_open_mandates(
@@ -116,23 +129,24 @@ async def test_sequential_presentation_locks_an_open_mandate_until_it_resolves()
         options = {"payee": DEMO_MERCHANT, "instrument": CARD, "handler_id": "demo",
                    "open_mandates": opened}  # fmt: skip
         first, second = await h.checkout(), await h.checkout()
-        plan = await h.ext.prepare_payment(h.shop, first, options)  # presented, unresolved
+        plan = await h.ext.prepare_payment(h.shop, first, options)
         assert plan is not None and h.ext.presented() == {ref}
         with pytest.raises(UCPError) as blocked:
             await h.shop.pay(second, **options)
         assert blocked.value.reason == "mandate_in_flight"
-        assert await h.ext.prepare_payment(h.shop, first, options)  # same offer: retry is fine
+        assert await h.ext.prepare_payment(h.shop, first, options)
 
         await h.ext.payment_settled(plan, result=None, error=UCPError("gateway", code=502))
-        assert h.ext.presented() == {ref}  # ambiguous: still locked
+        assert h.ext.presented() == {ref}
         await h.ext.payment_settled(plan, result=None, error=UCPError("rejected", code=400))
-        assert h.ext.presented() == frozenset()  # definitive rejection releases it
+        assert h.ext.presented() == frozenset()
         await h.ext.prepare_payment(h.shop, second, options)
         h.ext.release(ref)
         assert h.ext.presented() == frozenset()
 
 
 async def test_pay_validates_its_ap2_options():
+    """Not an AP2 checkout: another extension (or none) handles it."""
     async with Harness(AP2ClientExtension()) as h:
         checkout = await h.checkout()
         with pytest.raises(UCPError, match="Unknown AP2 pay"):
@@ -140,4 +154,4 @@ async def test_pay_validates_its_ap2_options():
         with pytest.raises(UCPError, match="needs a signer"):
             await h.shop.pay(checkout, payee=DEMO_MERCHANT, instrument=CARD, handler_id="d")
         unsealed = await h.ext.prepare_payment(h.shop, checkout.model_copy(update={"raw": {}}), {})
-        assert unsealed is None  # not an AP2 checkout: another extension (or none) handles it
+        assert unsealed is None

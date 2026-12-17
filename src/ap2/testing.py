@@ -81,6 +81,9 @@ class FakeAP2PaymentPort(FakePaymentPort):
         key: str,
         ctx: RequestContext,
     ) -> dict[str, Any]:
+        """Verify the Payment Mandate against the verified checkout, then authorize like the fake
+        port.
+        """
         if not self._user_keys:
             raise UCPError("AP2 buyer resolver missing", code=503)
         if key in self._records:

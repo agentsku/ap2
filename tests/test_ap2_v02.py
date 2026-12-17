@@ -135,6 +135,7 @@ async def _fails(code: str, match: str, fn: Callable[[], object] | AsyncGenerato
 
 
 async def test_human_present_checkout_and_payment_flow() -> None:
+    """Payment-to-checkout bindings."""
     cjwt = await _checkout_jwt()
     checkout_mandate = closed_checkout_mandate(cjwt)
     assert checkout_mandate.checkout_hash == checkout_hash(cjwt)
@@ -215,7 +216,6 @@ async def test_human_present_checkout_and_payment_flow() -> None:
         ),
     )
 
-    # Payment-to-checkout bindings
     other_hash = closed_payment_mandate(
         closed_checkout_mandate(await _checkout_jwt(total=1)), payee=SHOP,
         amount=PaymentAmount(amount=8000, currency="USD"), instrument=CARD,
@@ -235,6 +235,12 @@ async def test_human_present_checkout_and_payment_flow() -> None:
 
 
 async def test_human_not_present_delegated_checkout() -> None:
+    """Checks, in order:
+
+    - The private 'd' member must never be embedded in cnf.
+    - Same flow when the open mandate is handed over as a serialized string.
+    - Constraint violations.
+    """
     cjwt = await _checkout_jwt(items=[("sku-red", 1, 3000), ("sku-blue", 2, 2500)])
     open_mandate = await _open_checkout(
         AllowedMerchantsConstraint(allowed=(Party(name="Other", id="other"), SHOP)),
@@ -251,7 +257,6 @@ async def test_human_not_present_delegated_checkout() -> None:
             )
         ),
     )
-    # The private 'd' member must never be embedded in cnf.
     cnf_jwk = json.loads(b64url_decode(open_mandate.jwt.split(".")[1]))["cnf"]["jwk"]
     assert cnf_jwk == AGENT.public_jwk()
 
@@ -270,7 +275,6 @@ async def test_human_not_present_delegated_checkout() -> None:
     assert verified.mode == "human_not_present"
     assert verified.open_mandate is not None
 
-    # Same flow when the open mandate is handed over as a serialized string.
     as_string = await close_mandate(
         closed_checkout_mandate(cjwt),
         signer=AGENT,
@@ -280,7 +284,6 @@ async def test_human_not_present_delegated_checkout() -> None:
     )
     assert _verify_checkout(as_string).mode == "human_not_present"
 
-    # Constraint violations
     await _fails(
         "unresolved_constraint",
         "Merchant",
@@ -299,6 +302,17 @@ async def test_human_not_present_delegated_checkout() -> None:
 
 
 async def test_chain_security_checks() -> None:
+    """Checks, in order:
+
+    - Wrong keys: agent not named in cnf, user key forged, merchant checkout forged.
+    - Human-present mandate signed by someone other than the user.
+    - Replay / audience / freshness.
+    - Closing outside the open mandate's validity window.
+    - Open mandate bound to a different open mandate (sd_hash mismatch) via splicing.
+    - Human-present mandate must not carry sd_hash.
+    - Checkout_hash / expected checkout mismatches.
+    - Structural problems.
+    """
     cjwt = await _checkout_jwt()
     mandate = closed_checkout_mandate(cjwt)
     open_mandate = await _open_checkout()
@@ -306,7 +320,6 @@ async def test_chain_security_checks() -> None:
         mandate, signer=AGENT, nonce="n-1", open_mandate=open_mandate, issued_at=NOW
     )
 
-    # Wrong keys: agent not named in cnf, user key forged, merchant checkout forged.
     rogue = LocalSigner.generate(kid="rogue")
     await _fails("invalid_credential", "Closed mandate", (_verify_checkout(
         await close_mandate(mandate, signer=rogue, nonce="n-1", open_mandate=open_mandate, issued_at=NOW)) for _ in [0]))  # fmt: skip
@@ -320,7 +333,6 @@ async def test_chain_security_checks() -> None:
         "checkout_jwt",
         lambda: _verify_checkout(good, merchant_jwk=rogue.public_jwk()),
     )
-    # Human-present mandate signed by someone other than the user.
     await _fails(
         "invalid_credential",
         "Closed mandate",
@@ -330,7 +342,6 @@ async def test_chain_security_checks() -> None:
         ),
     )
 
-    # Replay / audience / freshness
     await _fails("invalid_credential", "nonce", lambda: _verify_checkout(good, nonce="n-2"))
     await _fails(
         "invalid_credential",
@@ -357,7 +368,6 @@ async def test_chain_security_checks() -> None:
         lambda: _verify_checkout(good, now=NOW + timedelta(hours=2), max_age=timedelta(days=1)),
     )
 
-    # Closing outside the open mandate's validity window.
     early = await close_mandate(
         mandate,
         signer=AGENT,
@@ -367,18 +377,15 @@ async def test_chain_security_checks() -> None:
     )
     await _fails("invalid_mandate", "validity", lambda: _verify_checkout(early))
 
-    # Open mandate bound to a different open mandate (sd_hash mismatch) via splicing.
     other_open = await _open_checkout()
     spliced = other_open.serialize() + "~" + parse_chain(good)[1].serialize()
     await _fails("invalid_mandate", "sd_hash", lambda: _verify_checkout(spliced))
-    # Human-present mandate must not carry sd_hash.
     await _fails(
         "invalid_mandate",
         "sd_hash",
         lambda: _verify_checkout(parse_chain(good)[1].serialize(), user_jwk=AGENT.public_jwk()),
     )
 
-    # checkout_hash / expected checkout mismatches
     bad_hash = mandate.model_copy(update={"checkout_hash": checkout_hash("other")})
     await _fails(
         "invalid_mandate",
@@ -394,7 +401,6 @@ async def test_chain_security_checks() -> None:
         (_verify_checkout(good, expected_checkout_jwt=await _checkout_jwt(total=1)) for _ in [0]),
     )
 
-    # Structural problems
     await _fails("invalid_credential", "end with", lambda: _verify_checkout("abc"))
     await _fails(
         "invalid_mandate",
@@ -456,6 +462,7 @@ async def _raw_open(payload_extra: dict, *, element: dict | None = None) -> SDJW
 
 
 async def test_hand_crafted_malformed_mandates() -> None:
+    """Merchant checkout payload problems."""
     assert _verify_checkout(await _raw_closed({})).mode == "human_present"
     await _fails(
         "invalid_credential",
@@ -544,7 +551,6 @@ async def test_hand_crafted_malformed_mandates() -> None:
         (_verify_checkout(await chain(await _raw_open({}, element=unknown))) for _ in [0]),
     )
 
-    # Merchant checkout payload problems.
     async def merchant_checkout(payload: dict) -> str:
         cjwt = await jws_sign(json_compact(payload), signer=MERCHANT)
         return await close_mandate(
@@ -635,6 +641,12 @@ async def _payment_flow(
 
 
 async def test_payment_constraints() -> None:
+    """Checks, in order:
+
+    - PROTO-10: payment.reference names the open checkout mandate; a payment's own transaction_id
+      is not it, and without a verified checkout it cannot be resolved.
+    - Closed mandate must not change values fixed by the open mandate.
+    """
     all_ok = await _payment_flow(
         AmountRangeConstraint(min=100, max=10000, currency="usd"),
         BudgetConstraint(max=20000, currency="USD"),
@@ -657,8 +669,6 @@ async def test_payment_constraints() -> None:
     assert all_ok.mode == "human_not_present"
     assert all_ok.open_mandate is not None
 
-    # PROTO-10: payment.reference names the open checkout mandate; a payment's own
-    # transaction_id is not it, and without a verified checkout it cannot be resolved.
     await _fails(
         "unresolved_constraint",
         "open checkout mandate",
@@ -708,7 +718,6 @@ async def test_payment_constraints() -> None:
             (await _payment_flow(*constraints, **kwargs) for _ in [0]),
         )
 
-    # Closed mandate must not change values fixed by the open mandate.
     await _fails("invalid_mandate", "payee", (await _payment_flow(
         AmountRangeConstraint(max=10000, currency="USD"), open_extra={"payee": Party(id="m-9")}) for _ in [0]))  # fmt: skip
 
@@ -830,7 +839,11 @@ async def test_strict_ap2_inputs_and_quantities():
 
 
 async def test_line_items_matching_backtracking_and_capacity() -> None:
-    # Requires augmenting path via reverse edge: greedy assignment of sku-a -> req-1 blocks sku-b.
+    """Checks, in order:
+
+    - Requires augmenting path via reverse edge: greedy assignment of sku-a -> req-1 blocks sku-b.
+    - Equal total quantities (2 == 2), but sku-b cannot satisfy req-2.
+    """
     open_mandate = await _open_checkout(
         LineItemsConstraint(
             items=(
@@ -858,7 +871,6 @@ async def test_line_items_matching_backtracking_and_capacity() -> None:
     )
     assert _verify_checkout(valid).mode == "human_not_present"
 
-    # Equal total quantities (2 == 2), but sku-b cannot satisfy req-2.
     unmatchable = await close_mandate(
         closed_checkout_mandate(await _checkout_jwt(items=[("sku-b", 2, 1000)])),
         signer=AGENT,
@@ -870,7 +882,12 @@ async def test_line_items_matching_backtracking_and_capacity() -> None:
 
 
 async def test_payment_recurrence_calendar_edges() -> None:
-    # DAILY: +1 day allowed, +23h rejected
+    """Checks, in order:
+
+    - DAILY: +1 day allowed, +23h rejected.
+    - MONTHLY: Jan 31 -> Feb 28 (non-leap) and Dec 15 -> Jan 15 (year rollover).
+    - YEARLY: Feb 29 (leap year) -> Feb 28 next year.
+    """
     day_start = datetime(2026, 5, 1, 12, 0, tzinfo=UTC)
     assert (
         await _payment_flow(
@@ -892,7 +909,6 @@ async def test_payment_recurrence_calendar_edges() -> None:
         ),
     )
 
-    # MONTHLY: Jan 31 -> Feb 28 (non-leap) and Dec 15 -> Jan 15 (year rollover)
     jan31 = datetime(2026, 1, 31, 12, 0, tzinfo=UTC)
     assert (
         await _payment_flow(
@@ -922,7 +938,6 @@ async def test_payment_recurrence_calendar_edges() -> None:
         )
     ).mode == "human_not_present"
 
-    # YEARLY: Feb 29 (leap year) -> Feb 28 next year
     leap_day = datetime(2024, 2, 29, 12, 0, tzinfo=UTC)
     assert (
         await _payment_flow(

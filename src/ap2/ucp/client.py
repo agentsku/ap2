@@ -209,6 +209,7 @@ class AP2ClientExtension:
 
     @property
     def name(self) -> str:
+        """The AP2 capability, `dev.ucp.common.payment.ap2_mandate`."""
         return AP2_EXTENSION
 
     def presented(self) -> frozenset[str]:
@@ -222,8 +223,9 @@ class AP2ClientExtension:
     async def prepare_payment(
         self, session: MerchantSession, checkout: Checkout, options: Mapping[str, Any]
     ) -> PaymentPlan | None:
+        """Build the AP2 completion for an AP2-sealed checkout; None for any other checkout."""
         if not isinstance(checkout.raw.get(AP2_FIELD), Mapping):
-            return None  # not an AP2-sealed checkout
+            return None
         unknown = set(options) - _PAY_OPTIONS
         if unknown:
             raise UCPError(f"Unknown AP2 pay() options: {sorted(unknown)}")
@@ -266,6 +268,7 @@ class AP2ClientExtension:
     async def payment_settled(
         self, plan: PaymentPlan, *, result: Checkout | None, error: UCPError | None
     ) -> None:
+        """Release the presented open mandates once the outcome is definitive (completion or any 4xx)."""
         status = error.http_status if error is not None else None
         if result is not None or (status is not None and 400 <= status < 500):
             for reference in plan.state or ():
@@ -277,6 +280,7 @@ class AP2ClientExtension:
         raw: Mapping[str, Any],
         signing_keys: Sequence[Mapping[str, Any]],
     ) -> None:
+        """Verify the checkout receipt and `ap2.merchant_authorization` of checkout responses."""
         block = raw.get(AP2_FIELD)
         if not operation.endswith("_checkout") or block is None:
             return

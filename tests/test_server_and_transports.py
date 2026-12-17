@@ -38,6 +38,11 @@ class BuyerKeys:
 
 
 async def test_shop_ap2_mandate_lock_and_verification() -> None:
+    """Checks, in order:
+
+    - Missing mandate fails closed even if the caller did not negotiate AP2.
+    - Valid delegated checkout mandate succeeds.
+    """
     merchant_key = LocalSigner.generate(kid="m-ap2")
     user_key = LocalSigner.generate(kid="u-ap2")
     agent_key = LocalSigner.generate(kid="a-ap2")
@@ -67,7 +72,6 @@ async def test_shop_ap2_mandate_lock_and_verification() -> None:
     assert created["ap2"]["merchant_authorization"]
     checkout_jwt = verify_merchant_authorization(created, signing_keys=[merchant_key.public_jwk()])
 
-    # Missing mandate fails closed even if the caller did not negotiate AP2
     downgraded_ctx = RequestContext(caller_profile_url="https://agent.example")
     with pytest.raises(UCPError) as exc_info:
         await shop.handle_operation(
@@ -77,7 +81,6 @@ async def test_shop_ap2_mandate_lock_and_verification() -> None:
         )
     assert exc_info.value.reason == "mandate_required"
 
-    # Valid delegated checkout mandate succeeds
     open_m = await issue_open_mandate(
         OpenCheckoutMandate(constraints=(AllowedMerchantsConstraint(allowed=(party,)),)),
         signer=user_key,
@@ -115,6 +118,15 @@ async def test_shop_ap2_mandate_lock_and_verification() -> None:
 
 
 async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
+    """Checks, in order:
+
+    - Malformed presentation -> mandate_invalid_signature.
+    - Expired mandate -> mandate_expired.
+    - Wrong merchant -> mandate_scope_mismatch.
+    - Payment fail rolls back complete_in_progress -> incomplete.
+    - BUG-08: rolled back and re-offered with a fresh seal, so the spent mandate is useless.
+    - Outbox retry when first attempt returns 500.
+    """
     merchant_key = LocalSigner.generate(kid="m-err")
     user_key = LocalSigner.generate(kid="u-err")
     agent_key = LocalSigner.generate(kid="a-err")
@@ -144,7 +156,6 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
     cid = created["id"]
     checkout_jwt = verify_merchant_authorization(created, signing_keys=[merchant_key.public_jwk()])
 
-    # Malformed presentation -> mandate_invalid_signature
     with pytest.raises(UCPError) as exc:
         await shop.handle_operation(
             "complete_checkout",
@@ -156,7 +167,6 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
         )
     assert exc.value.reason == "mandate_invalid_signature"
 
-    # Expired mandate -> mandate_expired
     expired_open = await issue_open_mandate(
         OpenCheckoutMandate(constraints=(AllowedMerchantsConstraint(allowed=(party,)),)),
         signer=user_key,
@@ -185,7 +195,6 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
         )
     assert exc.value.reason == "mandate_expired"
 
-    # Wrong merchant -> mandate_scope_mismatch
     other_party = Party(id="other-shop", name="Other", website="https://other.example")
     wrong_open = await issue_open_mandate(
         OpenCheckoutMandate(constraints=(AllowedMerchantsConstraint(allowed=(other_party,)),)),
@@ -215,7 +224,6 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
         )
     assert exc.value.reason == "mandate_scope_mismatch"
 
-    # Payment fail rolls back complete_in_progress -> incomplete
     valid_open = await issue_open_mandate(
         OpenCheckoutMandate(constraints=(AllowedMerchantsConstraint(allowed=(party,)),)),
         signer=user_key,
@@ -251,12 +259,10 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
             ctx,
         )
     after = await shop.handle_operation("get_checkout", {"id": cid}, ctx)
-    # BUG-08: rolled back and re-offered with a fresh seal, so the spent mandate is useless.
     assert after["status"] == "ready_for_complete"
     assert after["ap2"]["nonce"] != created["ap2"]["nonce"]
     assert after["ap2"]["merchant_authorization"] != created["ap2"]["merchant_authorization"]
 
-    # Outbox retry when first attempt returns 500
     from ucp.server import OutboxEvent
 
     outbox = FakeOutboxStore()

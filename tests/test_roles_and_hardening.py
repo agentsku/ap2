@@ -107,7 +107,14 @@ def _verify(presentation: str, **kw: Any):
 
 
 async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None:
-    # Trusted Surface: one call issues both open mandates, the payment bound to the checkout.
+    """Checks, in order:
+
+    - Trusted Surface: one call issues both open mandates, the payment bound to the checkout.
+    - Shopping Agent closes both; Merchant verifies the checkout mandate.
+    - Credential Provider verifies and reserves; issues a Payment Receipt.
+    - Merchant Payment Processor checks that receipt.
+    - The same payment delegation cannot settle a checkout closed under another delegation.
+    """
     bundle = await issue_open_mandates(
         user_signer=USER,
         agent_jwk=AGENT.public_jwk(),
@@ -119,7 +126,6 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
     open_payment = parse_chain(bundle.payment.serialize())[0]
     assert open_payment == bundle.payment
 
-    # Shopping Agent closes both; Merchant verifies the checkout mandate.
     jwt = await _checkout_jwt()
     chk = await close_checkout_mandate(
         jwt, signer=AGENT, nonce="n-1", open_mandate=bundle.checkout, issued_at=NOW
@@ -137,7 +143,6 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
         open_mandate=bundle.payment,
         issued_at=NOW,
     )
-    # Credential Provider verifies and reserves; issues a Payment Receipt.
     paid = verify_payment_mandate(
         pay,
         user_jwk=USER.public_jwk(),
@@ -151,7 +156,6 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
     receipt = await issue_payment_receipt(
         pay, issuer="https://cp.example", signer=MERCHANT, payment_id="pay-1", issued_at=NOW
     )
-    # Merchant Payment Processor checks that receipt.
     checked = verify_payment_receipt(
         receipt,
         credential_provider="https://cp.example",
@@ -161,7 +165,6 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
     )
     assert checked.result == "success" and checked.model_extra == {"payment_id": "pay-1"}
 
-    # The same payment delegation cannot settle a checkout closed under another delegation.
     other = await issue_open_mandates(
         user_signer=USER,
         agent_jwk=AGENT.public_jwk(),
@@ -195,6 +198,7 @@ async def test_five_role_delegated_flow_binds_payment_to_open_checkout() -> None
 
 
 async def test_issue_open_mandates_options() -> None:
+    """The pre-fixed payee."""
     unbound = await issue_open_mandates(
         user_signer=USER,
         agent_jwk=AGENT.public_jwk(),
@@ -206,7 +210,7 @@ async def test_issue_open_mandates_options() -> None:
     assert unbound.payment is not None
     payload = json_strict(b64url_decode(parse_chain(unbound.payment.serialize())[0].disclosures[0]))
     assert unbound.payment and "payment.reference" not in str(payload)
-    assert "m-1" in str(payload)  # the pre-fixed payee
+    assert "m-1" in str(payload)
     with pytest.raises(ValueError, match="ttl"):
         await issue_open_mandates(user_signer=USER, agent_jwk=AGENT.public_jwk(), ttl=timedelta(0))
     with pytest.raises(ValueError, match="Fixed payment"):
@@ -218,6 +222,7 @@ async def test_issue_open_mandates_options() -> None:
 
 
 async def test_declared_mode_audiences_and_checkout_jwt_typ() -> None:
+    """Checkout_jwt may carry typ JWT or none, never another token kind's typ."""
     jwt = await _checkout_jwt()
     present = await close_checkout_mandate(jwt, signer=USER, nonce="n-1", issued_at=NOW)
     assert _verify(present, mode="human_present").mode == "human_present"
@@ -231,7 +236,6 @@ async def test_declared_mode_audiences_and_checkout_jwt_typ() -> None:
         _verify(origin_bound)
     assert _verify(origin_bound, audience={"merchant", "https://shop.example"})
 
-    # checkout_jwt may carry typ JWT or none, never another token kind's typ.
     assert _verify(
         await close_checkout_mandate(
             await _checkout_jwt(None), signer=USER, nonce="n-1", issued_at=NOW
@@ -274,6 +278,11 @@ def _sd_payload(mandate: dict[str, Any], *extra: str) -> tuple[dict[str, Any], l
 
 
 def test_sd_jwt_caps_shadowing_and_withheld_claims() -> None:
+    """Checks, in order:
+
+    - A disclosure may never introduce a registered claim such as `iss` or `cnf`.
+    - Open mandates fail closed on any withheld digest; closed mandates may be minimized.
+    """
     with pytest.raises(JOSEError, match="too large"):
         parse_chain("a" * MAX_PRESENTATION_BYTES + "~")
     many = "~".join(["a.b.c", *["d"] * (MAX_DISCLOSURES + 1)]) + "~"
@@ -282,14 +291,12 @@ def test_sd_jwt_caps_shadowing_and_withheld_claims() -> None:
     with pytest.raises(JOSEError, match="too many"):
         resolve_delegate_payload({}, ["d"] * (MAX_DISCLOSURES + 1))
 
-    # A disclosure may never introduce a registered claim such as `iss` or `cnf`.
     for name in ("iss", "cnf", "vct"):
         shadow = make_disclosure("x", name=name)
         payload, disclosures = _sd_payload({"_sd": [disclosure_digest(shadow)]}, shadow)
         with pytest.raises(JOSEError, match="reserved"):
             resolve_delegate_payload(payload, disclosures)
 
-    # Open mandates fail closed on any withheld digest; closed mandates may be minimized.
     hidden = {"constraints": [{"...": disclosure_digest(make_disclosure({"type": "x"}))}]}
     payload, disclosures = _sd_payload(hidden)
     with pytest.raises(JOSEError, match="withholds"):
@@ -342,9 +349,6 @@ async def test_minimize_presentation_drops_named_claims_and_their_children() -> 
     assert serialize_chain([minimized]) == minimized.serialize()
 
 
-# ------------------------------------------------------------------ merchant receipts
-
-
 class Buyer:
     def __init__(self) -> None:
         self.key = LocalSigner.generate(kid="buyer")
@@ -359,6 +363,13 @@ CTX = RequestContext("https://agent.example")
 
 
 async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None:
+    """Checks, in order:
+
+    - Rejection: a mandate for another nonce is answered with an error receipt.
+    - Garbage that is not a presentation gets no receipt (nothing to reference).
+    - Acceptance: the completed checkout carries a success receipt bound to the order.
+    - The agent extension accepts the receipt-bearing completion.
+    """
     buyer = Buyer()
     shop = create_fake_ap2_shop(user_keys=buyer)
     assert shop.keys
@@ -366,7 +377,6 @@ async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None
     created = await shop.handle_operation("create_checkout", CREATE, CTX)
     signed = verify_merchant_authorization(created, signing_keys=keys)
 
-    # Rejection: a mandate for another nonce is answered with an error receipt.
     stale = await close_mandate(closed_checkout_mandate(signed), signer=buyer.key, nonce="wrong")
     with pytest.raises(CheckoutMandateRejected) as rejected:
         await shop.handle_operation(
@@ -383,7 +393,6 @@ async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None
     assert error_receipt.result == "error" and error_receipt.error == "invalid_credential"
     assert error_receipt.iss == "https://shop.example"
 
-    # Garbage that is not a presentation gets no receipt (nothing to reference).
     with pytest.raises(CheckoutMandateRejected) as garbage:
         await shop.handle_operation(
             "complete_checkout",
@@ -395,7 +404,6 @@ async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None
         )
     assert garbage.value.details == {}
 
-    # Acceptance: the completed checkout carries a success receipt bound to the order.
     checkout_mandate, payment = await build_ap2_mandates(
         created,
         signing_keys=keys,
@@ -414,7 +422,6 @@ async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None
     assert receipt.result == "success"
     assert receipt.model_extra == {"order_id": done["order"]["id"]}
     assert receipt.reference == mandate_reference(checkout_mandate)
-    # The agent extension accepts the receipt-bearing completion.
     AP2ClientExtension().verify_response("complete_checkout", done, keys)
 
 

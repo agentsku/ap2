@@ -88,8 +88,9 @@ target-version = "py315"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "SIM", "RUF"]
-ignore = ["E501"]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "SIM", "RUF", "D1"]
+ignore = ["E501", "D105", "D107"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "D1"]
+"examples/**" = ["D1"]

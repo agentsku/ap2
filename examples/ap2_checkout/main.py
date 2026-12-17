@@ -34,13 +34,18 @@ class BuyerKeys:
 
 
 async def main() -> None:
+    """Run a human-present AP2 checkout end to end: the buyer signs both closed mandates.
+
+    The in-memory `Fake*` doubles stand in for production adapters; a real deployment uses a
+    shared, persistent `IdempotencyStore`.
+    """
     buyer = LocalSigner.generate(kid="buyer-passkey")
     shop = create_fake_ap2_shop(user_keys=BuyerKeys(buyer))
     agent = FakeAgentIdentity.create()
     pipe = RequestPipeline(
         shop,
         profile_fetcher=StaticProfileFetcher({agent.profile_url: agent.profile_document()}),
-        idempotency=FakeIdempotencyStore(),  # use a shared, persistent store in production
+        idempotency=FakeIdempotencyStore(),
     )
     app = shop.asgi_app(public_base_url="https://shop.example", pipeline=pipe)
 
@@ -67,7 +72,7 @@ async def main() -> None:
         completed = (
             await merchant.pay(
                 checkout,
-                signer=buyer,  # human-present: the buyer signs both closed mandates
+                signer=buyer,
                 payee=DEMO_MERCHANT,
                 instrument=PaymentInstrument(id="card-1", type="card"),
                 handler_id="demo",

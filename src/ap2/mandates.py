@@ -153,6 +153,7 @@ class AmountRangeConstraint(_Strict):
 
     @model_validator(mode="after")
     def ordered(self):
+        """Reject a range whose `min` exceeds its `max`."""
         if self.min is not None and self.max is not None and self.min > self.max:
             raise ValueError("Inverted amount range")
         return self
@@ -196,6 +197,7 @@ class ExecutionDateConstraint(_Strict):
 
     @model_validator(mode="after")
     def ordered(self):
+        """Reject a window whose `not_before` is after its `not_after`."""
         if self.not_before and self.not_after and self.not_before > self.not_after:
             raise ValueError("Inverted execution window")
         return self
@@ -261,6 +263,7 @@ class OpenPaymentMandate(_Strict):
 
     @model_validator(mode="after")
     def check_fixed_amount(self):
+        """Ensure a fixed `payment_amount` satisfies the mandate's own amount constraints."""
         a = self.payment_amount
         if a:
             for c in self.constraints:

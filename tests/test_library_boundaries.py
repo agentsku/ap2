@@ -39,12 +39,16 @@ def test_recurrence_calendar_boundaries(anchor, frequency, steps, due):
 
 
 def test_recurrence_keeps_local_wall_clock_across_dst():
+    """Checks, in order:
+
+    - Daily at 09:00 local across the March DST change: 13:00Z then 14:00Z... reversed.
+    - EST, UTC-5.
+    - A wall time inside the spring-forward gap resolves to the later instant (fold=0).
+    """
     from zoneinfo import ZoneInfo
 
     ny = ZoneInfo("America/New_York")
-    # Daily at 09:00 local across the March DST change: 13:00Z then 14:00Z... reversed.
-    before = datetime(2026, 3, 7, 9, tzinfo=ny)  # EST, UTC-5
+    before = datetime(2026, 3, 7, 9, tzinfo=ny)
     assert next_recurrence_due(before, "DAILY", 1) == datetime(2026, 3, 8, 13, tzinfo=UTC)
-    # A wall time inside the spring-forward gap resolves to the later instant (fold=0).
     gap = datetime(2026, 3, 7, 2, 30, tzinfo=ny)
     assert next_recurrence_due(gap, "DAILY", 1) == datetime(2026, 3, 8, 7, 30, tzinfo=UTC)

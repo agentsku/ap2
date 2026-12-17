@@ -59,6 +59,11 @@ from ap2.verifier import MandateVerificationError, next_recurrence_due
 
 
 def test_sdjwt_nested_disclosures_and_claim_shadowing() -> None:
+    """Checks, in order:
+
+    - Claim shadowing rejected.
+    - Duplicate digest reference rejected.
+    """
     d_item = make_disclosure({"id": "sku-1"}, salt="s1")
     d_prop = make_disclosure("extra", name="note", salt="s2")
     inner = {
@@ -75,7 +80,6 @@ def test_sdjwt_nested_disclosures_and_claim_shadowing() -> None:
         "note": "extra",
     }
 
-    # Claim shadowing rejected
     d_shadow = make_disclosure("evil", name="vct", salt="s3")
     shadow_inner = {"vct": "mandate.checkout.open.1", "_sd": [disclosure_digest(d_shadow)]}
     d_shadow_root = make_disclosure(shadow_inner, salt="s4")
@@ -85,7 +89,6 @@ def test_sdjwt_nested_disclosures_and_claim_shadowing() -> None:
             (d_shadow_root, d_shadow),
         )
 
-    # Duplicate digest reference rejected
     dup_inner = {
         "items": [
             {ARRAY_DIGEST_KEY: disclosure_digest(d_item)},
@@ -180,6 +183,7 @@ async def test_recurrence_frequencies_zoneinfo_and_offline_budget() -> None:
 
 
 async def test_ssrf_backend_multi_ip_fallback_and_discovered_shop_ap2_helper() -> None:
+    """Invalid negative Content-Length rejected cleanly."""
     attempts: list[str] = []
 
     class FlakyFirstIP(httpcore2.AsyncNetworkBackend):
@@ -258,7 +262,6 @@ async def test_ssrf_backend_multi_ip_fallback_and_discovered_shop_ap2_helper() -
             )
         ).data
         assert completed.status == "completed"
-        # Invalid negative Content-Length rejected cleanly
         bad_cl = await http.post(
             "https://shop.example/ucp/carts",
             headers={"Content-Length": "-5"},
@@ -268,6 +271,15 @@ async def test_ssrf_backend_multi_ip_fallback_and_discovered_shop_ap2_helper() -
 
 
 async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
+    """Checks, in order:
+
+    - Single-pass detached merchant authorization via KMS Signer.
+    - Single-pass webhook signing via KMS Signer.
+    - End-to-end delegated AP2 checkout + outbox using async KMSSigner on client & server.
+    - Bare LocalSigner also works directly on Shop(keys=...).
+    - Exactly 1 merchant signature for create_checkout (no speculative double-sign).
+    """
+
     class KMSSigner:
         """Async KMS-style `Signer` (never exposes private key; tracks single-pass calls)."""
 
@@ -301,11 +313,9 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
     await assert_signer_contract(kms_merchant)
     kms_merchant.sign_calls = 0
 
-    # Single-pass detached merchant authorization via KMS Signer
     auth = await sign_merchant_authorization({"id": "c1"}, signer=kms_merchant)
     assert auth.count(".") == 2 and kms_merchant.sign_calls == 1
 
-    # Single-pass webhook signing via KMS Signer
     body = b'{"event_type":"order.created","order":{"ucp":{"version":"2026-08-25"},"id":"o1","checkout_id":"c1","permalink_url":"https://shop.example/orders/o1","line_items":[],"fulfillment":{},"currency":"USD","totals":[{"type":"total","amount":100}]}}'
     wh_headers = await sign_order_webhook(
         url="https://agent.example/hook", body=body, signer=kms_merchant, webhook_id="wh-1"
@@ -320,7 +330,6 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
     )
     assert ev.order.id == "o1"
 
-    # End-to-end delegated AP2 checkout + outbox using async KMSSigner on client & server
     user_kms = KMSSigner(LocalSigner.generate(kid="buyer-kms"))
     agent_raw = LocalSigner.generate(kid="agent-kms")
     agent_kms = KMSSigner(agent_raw)
@@ -344,7 +353,6 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
             del checkout_id, ctx
             return (published_jwks(user_kms))[0]
 
-    # Bare LocalSigner also works directly on Shop(keys=...)
     bare_shop = create_fake_ap2_shop(user_keys=KMSBuyerResolver())
     bare_shop.keys = LocalSigner.generate(kid="bare-key")
     assert len((await bare_shop.profile_document())["keys"]) == 1
@@ -405,7 +413,6 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
                 line_items=[{"item": {"id": "sku-sneakers-42"}, "quantity": 1}]
             )
         ).data
-        # Exactly 1 merchant signature for create_checkout (no speculative double-sign)
         assert kms_merchant.sign_calls == 1
         done = (
             await complete_ap2_checkout(
@@ -444,6 +451,7 @@ async def test_unified_signer_single_pass_kms_and_bare_signing_key() -> None:
 
 
 async def test_ap2_receipt_helpers_and_production_store_guardrails() -> None:
+    """Production pipeline guardrails reject in-memory stores and missing ProfileFetcher."""
     key = LocalSigner.generate(kid="rcpt-ec")
     ed_key = LocalSigner.generate("Ed25519", kid="rcpt-ed")
     now = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
@@ -505,7 +513,6 @@ async def test_ap2_receipt_helpers_and_production_store_guardrails() -> None:
     with pytest.raises(ValueError, match="ECDSA"):
         await issue_receipt(pres, issuer="https://shop.example", signer=ed_key, issued_at=now)
 
-    # Production pipeline guardrails reject in-memory stores and missing ProfileFetcher
     shop = create_fake_shop()
     prod = PipelineConfig.production()
 

@@ -93,6 +93,11 @@ async def test_optional_policy_only_locks_negotiating_callers() -> None:
 
 
 async def test_completion_rejections() -> None:
+    """Checks, in order:
+
+    - A non-AP2 payment port cannot authorize a mandate-gated checkout.
+    - Records whose private seal is missing or foreign must be refreshed first.
+    """
     buyer = Buyer()
     shop = create_fake_ap2_shop(user_keys=buyer)
     created = await shop.handle_operation("create_checkout", CREATE, CTX)
@@ -106,7 +111,6 @@ async def test_completion_rejections() -> None:
         )
     assert err.value.reason == "invalid_request"
 
-    # A non-AP2 payment port cannot authorize a mandate-gated checkout.
     shop.payment = FakePaymentPort()
     with pytest.raises(UCPError, match="AP2 provider required") as err:
         await shop.handle_operation(
@@ -114,7 +118,6 @@ async def test_completion_rejections() -> None:
         )
     assert err.value.http_status == 503
 
-    # Records whose private seal is missing or foreign must be refreshed first.
     assert shop.checkout is not None
     record = await shop.checkout.load(created["id"], CTX)
     version = record.snapshot["version"]

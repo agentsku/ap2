@@ -145,6 +145,8 @@ async def test_signed_checkout_rotation_and_webhook():
 
 
 async def test_invalid_mutations_and_decline():
+    """BUG-08: the declined checkout was re-offered, so a retry reaches the provider again."""
+
     class Declines(FakePaymentPort):
         async def authorize(self, checkout, instrument, key):
             return {"status": "failed"}
@@ -165,7 +167,6 @@ async def test_invalid_mutations_and_decline():
         await shop.handle_operation(
             "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
         )
-    # BUG-08: the declined checkout was re-offered, so a retry reaches the provider again.
     with pytest.raises(UCPError, match="declined"):
         await shop.handle_operation(
             "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
@@ -182,6 +183,11 @@ async def test_invalid_mutations_and_decline():
 
 
 async def test_ap2_requires_both_proofs_and_exact_instrument():
+    """Checks, in order:
+
+    - Malformed payments fail request validation before any mandate work (PROTO-05).
+    - BUG-08: re-offered, freshly sealed.
+    """
     buyer = Buyer()
     shop = create_fake_ap2_shop(user_keys=buyer)
     assert shop.keys
@@ -202,7 +208,6 @@ async def test_ap2_requires_both_proofs_and_exact_instrument():
             CTX,
         )
 
-    # Malformed payments fail request validation before any mandate work (PROTO-05).
     for invalid in [{}, {"instruments": [{}]}]:
         with pytest.raises(UCPError) as err:
             await attempt(invalid)
@@ -221,11 +226,12 @@ async def test_ap2_requires_both_proofs_and_exact_instrument():
     assert isinstance(shop.payment, FakePaymentPort)
     assert not shop.payment._records
     reoffered = await shop.handle_operation("get_checkout", {"id": created["id"]}, CTX)
-    assert reoffered["status"] == "ready_for_complete"  # BUG-08: re-offered, freshly sealed
+    assert reoffered["status"] == "ready_for_complete"
     assert reoffered["ap2"]["nonce"] != created["ap2"]["nonce"]
 
 
 async def test_restart_cannot_downgrade_or_replace_buyer_key():
+    """Restarted with AP2 merely optional: the persisted lock must still be enforced."""
     buyer = Buyer()
     first = create_fake_ap2_shop(user_keys=buyer)
     created = await first.handle_operation("create_checkout", CREATE, CTX)
@@ -239,7 +245,6 @@ async def test_restart_cannot_downgrade_or_replace_buyer_key():
         checkout=first.checkout,
         payment=first.payment,
         keys=first.keys,
-        # Restarted with AP2 merely optional: the persisted lock must still be enforced.
         extensions=[AP2Extension(merchant=DEMO_MERCHANT, user_keys=buyer, policy="optional")],
     )
     assert await restarted.handle_operation("get_checkout", {"id": cid}, CTX) == created

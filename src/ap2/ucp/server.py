@@ -60,12 +60,16 @@ class CheckoutMandateRejected(UCPError):
 
 
 class UserKeyResolver(Protocol):
+    """Merchant-side lookup of the buyer's public key (for example a registered passkey)."""
+
     async def resolve(self, checkout_id: str, ctx: RequestContext) -> Mapping[str, Any]:
         """Resolve the authenticated buyer's key from trusted merchant records."""
 
 
 @runtime_checkable
 class AP2PaymentPort(PaymentPort, Protocol):
+    """A `PaymentPort` that also authorizes against a verified AP2 Checkout Mandate."""
+
     async def authorize_ap2(
         self,
         verified: VerifiedCheckoutMandate,
@@ -92,14 +96,17 @@ class AP2Extension:
 
     @property
     def name(self) -> str:
+        """The AP2 capability, `dev.ucp.common.payment.ap2_mandate`."""
         return AP2_EXTENSION
 
     @property
     def extends(self) -> str:
+        """AP2 extends the checkout capability."""
         return CHECKOUT_CAPABILITY
 
     @property
     def field(self) -> str:
+        """The `ap2` wire field it owns."""
         return AP2_FIELD
 
     @property
@@ -115,6 +122,7 @@ class AP2Extension:
         return f"https://{host}" if host else str(self.merchant.id)
 
     def validate(self, signer: Signer | None) -> None:
+        """Require a known policy, an identified merchant, and an ECDSA merchant signer."""
         if self.policy not in ("optional", "required"):
             raise ValueError("Unknown AP2 policy")
         if signer is None or not self.merchant.matches(self.merchant):
@@ -123,11 +131,15 @@ class AP2Extension:
             raise ValueError("AP2 checkout_jwt requires an ECDSA (ES256/ES384/ES512) Signer")
 
     def requires(self, ctx: RequestContext) -> bool:
+        """Lock a checkout when AP2 is required or the caller negotiated it."""
         return self.policy == "required" or ctx.supports(AP2_EXTENSION)
 
     async def seal(
         self, snapshot: dict[str, Any], *, signer: Signer, ctx: RequestContext
     ) -> tuple[dict[str, Any], str]:
+        """Sign the offer as `ap2.merchant_authorization` with a fresh nonce; return the block and the
+        private `checkout_jwt` seal.
+        """
         del ctx
         payload = jcs(snapshot)
         try:
@@ -152,6 +164,9 @@ class AP2Extension:
         payment: PaymentPort,
         ctx: RequestContext,
     ) -> Authorizer:
+        """Verify the Checkout Mandate before any state change and return the authorizer that charges
+        it.
+        """
         verified = await self._verify(record, patch, signer, ctx)
         if not isinstance(payment, AP2PaymentPort):
             raise UCPError("AP2 provider required", code=503)
@@ -229,7 +244,11 @@ class AP2Extension:
         signer: Signer,
         ctx: RequestContext,
     ) -> dict[str, Any] | None:
-        """Sign the AP2 Checkout Receipt for a mandate verdict (None when there is none)."""
+        """Sign the AP2 Checkout Receipt for a mandate verdict (None when there is none).
+
+        No receipt is issued when there is nothing verifiable to reference, or when the error is
+        not a verdict on the checkout mandate (for example a declined payment).
+        """
         del ctx
         block = patch.get(AP2_FIELD)
         presentation = block.get("checkout_mandate") if isinstance(block, dict) else None
@@ -238,9 +257,9 @@ class AP2Extension:
         try:
             parse_chain(presentation)
         except JOSEError:
-            return None  # nothing verifiable to reference
+            return None
         if error is not None and not isinstance(error, CheckoutMandateRejected):
-            return None  # not a verdict on the checkout mandate (e.g. payment declined)
+            return None
         code = error.receipt_error if error is not None else None
         order = completed.get("order") if completed is not None else None
         receipt = await issue_checkout_receipt(

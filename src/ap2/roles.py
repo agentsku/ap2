@@ -62,9 +62,6 @@ class OpenMandates:
         return sd_hash(self.checkout) if self.checkout is not None else None
 
 
-# ------------------------------------------------------------------ Trusted Surface (user)
-
-
 async def issue_open_mandates(
     *,
     user_signer: Signer,
@@ -114,9 +111,6 @@ async def issue_open_mandates(
     return OpenMandates(checkout=checkout, payment=payment)
 
 
-# ------------------------------------------------------------------ Shopping Agent
-
-
 async def close_checkout_mandate(
     checkout_jwt: str,
     *,
@@ -163,9 +157,6 @@ async def close_payment_mandate(
         open_mandate=open_mandate,
         issued_at=issued_at,
     )
-
-
-# ------------------------------------------------------------- Merchant Payment Processor
 
 
 def verify_payment_receipt(
