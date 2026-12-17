@@ -1,5 +1,5 @@
 [project]
-name = "ap2"
+name = "agentsku-ap2"
 version = "0.1.0"
 description = "Agent Payments Protocol (AP2 v0.2) for Python — SD-JWT open/closed checkout & payment mandates, receipts, role verifiers, and the UCP `dev.ucp.common.payment.ap2_mandate` extension."
 readme = "README.md"
@@ -26,12 +26,12 @@ classifiers = [
 ]
 dependencies = [
     "pydantic>=2.14,<3",
-    "ucp>=0.1.0,<0.2",
+    "agentsku-ucp>=0.1.0,<0.2",
 ]
 
 [project.optional-dependencies]
-http = ["ucp[http]>=0.1.0,<0.2"]
-all = ["ucp[all]>=0.1.0,<0.2"]
+http = ["agentsku-ucp[http]>=0.1.0,<0.2"]
+all = ["agentsku-ucp[all]>=0.1.0,<0.2"]
 
 [project.urls]
 Homepage = "https://github.com/agentsku/ap2"
@@ -51,11 +51,18 @@ dev = [
 
 [tool.uv.sources]
 # Sibling checkout of github.com/agentsku/ucp; CI checks both repos out side by side.
-ucp = { path = "../ucp", editable = true }
+agentsku-ucp = { path = "../ucp", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# Published as `agentsku-ap2` (the `ap2` name on PyPI is taken); imported as `ap2`.
+module-name = "ap2"
+
+[tool.deptry.package_module_name_map]
+agentsku-ucp = "ucp"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

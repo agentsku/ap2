@@ -19,7 +19,7 @@ SD-JWT open/closed Checkout & Payment Mandates, constraint verification, receipt
 Requires **Python 3.15+**.
 
 ```bash
-uv add "ap2[http]"
+uv add "agentsku-ap2[http]"   # imported as `ap2`; pulls in agentsku-ucp
 ```
 
 Run the in-process demo (UCP shop with AP2 + AP2-capable agent):
@@ -151,7 +151,7 @@ sequenceDiagram
 
 ## Local Development
 
-`ap2` resolves `ucp` from a sibling checkout (`[tool.uv.sources] ucp = { path = "../ucp" }`):
+`ap2` resolves `ucp` from a sibling checkout (`[tool.uv.sources] agentsku-ucp = { path = "../ucp" }`):
 
 ```bash
 git clone https://github.com/agentsku/ucp ../ucp

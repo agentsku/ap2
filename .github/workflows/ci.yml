@@ -23,7 +23,7 @@ jobs:
         with:
           path: ap2
 
-      # `ap2` depends on `ucp` through `[tool.uv.sources] ucp = { path = "../ucp" }`.
+      # `ap2` depends on `ucp` through `[tool.uv.sources] agentsku-ucp = { path = "../ucp" }`.
       # A public agentsku/ucp needs no secret; if it is private, add a read-only
       # fine-grained token as the `UCP_READ_TOKEN` repository secret.
       - uses: actions/checkout@v4

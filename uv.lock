@@ -7,6 +7,106 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "agentsku-ap2"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "agentsku-ucp" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "agentsku-ucp", extra = ["all"] },
+]
+http = [
+    { name = "agentsku-ucp", extra = ["http"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "deptry" },
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agentsku-ucp", editable = "../ucp" },
+    { name = "agentsku-ucp", extras = ["all"], marker = "extra == 'all'", editable = "../ucp" },
+    { name = "agentsku-ucp", extras = ["http"], marker = "extra == 'http'", editable = "../ucp" },
+    { name = "pydantic", specifier = ">=2.14,<3" },
+]
+provides-extras = ["http", "all"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "deptry", specifier = ">=0.25.1" },
+    { name = "hypothesis", specifier = ">=6.173.2" },
+    { name = "pytest", specifier = ">=9.2" },
+    { name = "pytest-asyncio", specifier = ">=1.5" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.17.7" },
+    { name = "ty", specifier = ">=1.4" },
+]
+
+[[package]]
+name = "agentsku-ucp"
+version = "0.1.0"
+source = { editable = "../ucp" }
+dependencies = [
+    { name = "http-sf" },
+    { name = "joserfc" },
+    { name = "pydantic" },
+    { name = "rfc8785" },
+    { name = "ucp-sdk" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "httpcore2" },
+    { name = "httpx2" },
+    { name = "moka-py" },
+]
+http = [
+    { name = "httpcore2" },
+    { name = "httpx2" },
+    { name = "moka-py" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "http-sf", specifier = ">=1.5,<2" },
+    { name = "httpcore2", marker = "extra == 'all'", specifier = ">=2.18.1,<2.19" },
+    { name = "httpcore2", marker = "extra == 'http'", specifier = ">=2.18.1,<2.19" },
+    { name = "httpx2", marker = "extra == 'all'", specifier = ">=2.18.1,<2.19" },
+    { name = "httpx2", marker = "extra == 'http'", specifier = ">=2.18.1,<2.19" },
+    { name = "joserfc", specifier = ">=1.8,<2" },
+    { name = "moka-py", marker = "extra == 'all'", specifier = ">=0.5.0" },
+    { name = "moka-py", marker = "extra == 'http'", specifier = ">=0.5.0" },
+    { name = "pydantic", specifier = ">=2.14,<3" },
+    { name = "rfc8785", specifier = ">=0.1.4" },
+    { name = "ucp-sdk", specifier = ">=20260825.0.0,<20260826" },
+]
+provides-extras = ["http", "all"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "deptry", specifier = ">=0.25.1" },
+    { name = "hypothesis", specifier = ">=6.173.2" },
+    { name = "mcp", specifier = ">=2.3.0,<3" },
+    { name = "pytest", specifier = ">=9.2" },
+    { name = "pytest-asyncio", specifier = ">=1.5" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "ruff", specifier = ">=0.17.7" },
+    { name = "ty", specifier = ">=1.4" },
+]
+
+[[package]]
 name = "annotated-types"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -25,54 +125,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl", hash = "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026", size = 134521, upload-time = "2026-11-01T11:20:05.59Z" },
-]
-
-[[package]]
-name = "ap2"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "pydantic" },
-    { name = "ucp" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "ucp", extra = ["all"] },
-]
-http = [
-    { name = "ucp", extra = ["http"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "deptry" },
-    { name = "hypothesis" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-    { name = "ruff" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pydantic", specifier = ">=2.14,<3" },
-    { name = "ucp", editable = "../ucp" },
-    { name = "ucp", extras = ["all"], marker = "extra == 'all'", editable = "../ucp" },
-    { name = "ucp", extras = ["http"], marker = "extra == 'http'", editable = "../ucp" },
-]
-provides-extras = ["http", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "deptry", specifier = ">=0.25.1" },
-    { name = "hypothesis", specifier = ">=6.173.2" },
-    { name = "pytest", specifier = ">=9.2" },
-    { name = "pytest-asyncio", specifier = ">=1.5" },
-    { name = "pytest-cov", specifier = ">=7.1" },
-    { name = "ruff", specifier = ">=0.17.7" },
-    { name = "ty", specifier = ">=1.4" },
 ]
 
 [[package]]
@@ -695,58 +747,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz", hash = "sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7", size = 81194, upload-time = "2026-11-04T14:13:23.774Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl", hash = "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39", size = 14874, upload-time = "2026-11-04T14:13:22.616Z" },
-]
-
-[[package]]
-name = "ucp"
-version = "0.1.0"
-source = { editable = "../ucp" }
-dependencies = [
-    { name = "http-sf" },
-    { name = "joserfc" },
-    { name = "pydantic" },
-    { name = "rfc8785" },
-    { name = "ucp-sdk" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "httpcore2" },
-    { name = "httpx2" },
-    { name = "moka-py" },
-]
-http = [
-    { name = "httpcore2" },
-    { name = "httpx2" },
-    { name = "moka-py" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "http-sf", specifier = ">=1.5,<2" },
-    { name = "httpcore2", marker = "extra == 'all'", specifier = ">=2.18.1,<2.19" },
-    { name = "httpcore2", marker = "extra == 'http'", specifier = ">=2.18.1,<2.19" },
-    { name = "httpx2", marker = "extra == 'all'", specifier = ">=2.18.1,<2.19" },
-    { name = "httpx2", marker = "extra == 'http'", specifier = ">=2.18.1,<2.19" },
-    { name = "joserfc", specifier = ">=1.8,<2" },
-    { name = "moka-py", marker = "extra == 'all'", specifier = ">=0.5.0" },
-    { name = "moka-py", marker = "extra == 'http'", specifier = ">=0.5.0" },
-    { name = "pydantic", specifier = ">=2.14,<3" },
-    { name = "rfc8785", specifier = ">=0.1.4" },
-    { name = "ucp-sdk", specifier = ">=20260825.0.0,<20260826" },
-]
-provides-extras = ["http", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "deptry", specifier = ">=0.25.1" },
-    { name = "hypothesis", specifier = ">=6.173.2" },
-    { name = "mcp", specifier = ">=2.3.0,<3" },
-    { name = "pytest", specifier = ">=9.2" },
-    { name = "pytest-asyncio", specifier = ">=1.5" },
-    { name = "pytest-cov", specifier = ">=7.1" },
-    { name = "ruff", specifier = ">=0.17.7" },
-    { name = "ty", specifier = ">=1.4" },
 ]
 
 [[package]]

@@ -69,7 +69,7 @@ jobs:
       - name: Smoke-test the built wheel in a clean environment
         run: |
           (cd ../ucp && uv build --out-dir /tmp/ucp-dist)
-          unzip -p dist/*.whl '*.dist-info/METADATA' | grep -E '^Requires-Dist: ucp' | grep -v 'file:'
+          unzip -p dist/*.whl '*.dist-info/METADATA' | grep -E '^Requires-Dist: agentsku-ucp' | grep -v 'file:'
           uv venv /tmp/smoke
           uv pip install --python /tmp/smoke /tmp/ucp-dist/*.whl "$(ls dist/*.whl)[http]"
           /tmp/smoke/bin/python -c "import ap2, ap2.ucp, ap2.testing; print(ap2.__name__, 'ok')"
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/ap2
+      url: https://pypi.org/p/agentsku-ap2
     permissions:
       id-token: write
     steps:
