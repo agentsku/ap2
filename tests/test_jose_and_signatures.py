@@ -2,7 +2,7 @@ import json
 
 import httpx2
 import pytest
-from ucp.client import CommerceClient
+from ucp.client import UCPClient
 from ucp.jose import LocalSigner, b64url_decode, jws_verify
 from ucp.protocol import (
     AgentProfile,
@@ -71,15 +71,15 @@ async def test_client_complete_checkout_requires_negotiated_ap2() -> None:
     async with httpx2.AsyncClient(
         transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json=profile))
     ) as http:
-        client = CommerceClient(
+        client = UCPClient(
+            agent_profile_url="https://agent.example/.well-known/ucp",
             policy=AllowlistHostPolicy(["shop.example"]),
             agent=AgentProfile(profile_url="https://agent.example/.well-known/ucp"),
             http=http,
             signer=LocalSigner.generate(kid="agent"),
         )
         with pytest.raises(UCPError, match=f"did not negotiate {AP2_EXTENSION}"):
-            await client.complete_checkout(
-                "shop.example",
+            await (await client.connect("shop.example")).complete_checkout(
                 "chk-1",
                 payment=fake_payment(),
                 extension_fields=mandate_fields("x~"),

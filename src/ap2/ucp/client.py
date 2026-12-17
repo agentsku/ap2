@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
+from ucp.client.extensions import PaymentPlan
 from ucp.core.errors import UCPError
 from ucp.jose import ECDSA_ALGORITHMS, JOSEError, find_jwk, json_strict, jws_header, jws_verify
 from ucp.protocol.checkout import checkout_expired, payment_total
@@ -30,13 +31,20 @@ from ap2 import (
     closed_checkout_mandate,
     closed_payment_mandate,
 )
+from ap2.sdjwt import sd_hash
 from ap2.ucp.merchant_authorization import verify_merchant_authorization
 from ap2.ucp.server import AP2_EXTENSION, AP2_FIELD
+
+_PAY_OPTIONS = frozenset(
+    {"signer", "payee", "instrument", "handler_id", "open_mandates", "issued_at", "provider_nonce"}
+)
 
 if TYPE_CHECKING:
     from ucp.client import MerchantSession
     from ucp.core.types import UCPResponse
     from ucp.protocol.models import Checkout
+
+    from ap2.roles import OpenMandates
 
 
 def _prepare_mandate_claims(
@@ -182,11 +190,86 @@ def verify_checkout_receipt(
 
 
 class AP2ClientExtension:
-    """`ucp.client.ClientExtension` declaring AP2 and verifying `ap2.merchant_authorization`."""
+    """Agent-side AP2: verifies `ap2.merchant_authorization` / receipts on checkout responses
+    and, as a `ucp.client.PaymentExtension`, signs both mandates inside `MerchantSession.pay()`.
+
+    `pay()` options: `signer` (or the one given here), `payee`, `instrument`, `handler_id`, and
+    optionally `open_mandates` (`ap2.roles.OpenMandates`), `issued_at`, `provider_nonce`.
+
+    Sequential presentation (SEC-24): while a presentation of an open mandate is unresolved, the
+    same open mandate is not presented for any other checkout offer. Retrying the *same* offer
+    (same checkout id and version, deduplicated by the merchant) is allowed. A definitive
+    outcome (completion, or any 4xx such as a rejection receipt or a payment decline) releases
+    it; ambiguous failures (5xx, transport errors) keep it until `release()`.
+    """
+
+    def __init__(self, *, signer: Signer | None = None) -> None:
+        self._signer = signer
+        self._presented: dict[str, tuple[str, int | None]] = {}
 
     @property
     def name(self) -> str:
         return AP2_EXTENSION
+
+    def presented(self) -> frozenset[str]:
+        """References (`sd_hash`) of open mandates with an unresolved presentation."""
+        return frozenset(self._presented)
+
+    def release(self, reference: str) -> None:
+        """Operator recovery: forget an unresolved presentation (after reconciling it)."""
+        self._presented.pop(reference, None)
+
+    async def prepare_payment(
+        self, session: MerchantSession, checkout: Checkout, options: Mapping[str, Any]
+    ) -> PaymentPlan | None:
+        if not isinstance(checkout.raw.get(AP2_FIELD), Mapping):
+            return None  # not an AP2-sealed checkout
+        unknown = set(options) - _PAY_OPTIONS
+        if unknown:
+            raise UCPError(f"Unknown AP2 pay() options: {sorted(unknown)}")
+        signer = options.get("signer") or self._signer
+        missing = [k for k in ("payee", "instrument", "handler_id") if k not in options]
+        if signer is None or missing:
+            raise UCPError(f"AP2 pay() needs a signer and {missing or 'nothing else'}")
+        opened: OpenMandates | None = options.get("open_mandates")
+        held = (opened.checkout, opened.payment) if opened is not None else ()
+        references = [sd_hash(m) for m in held if m is not None]
+        offer = (checkout.id, checkout.version)
+        for reference in references:
+            if self._presented.get(reference, offer) != offer:
+                raise UCPError(
+                    "This open mandate is already presented for another checkout; wait for "
+                    "its receipt (sequential presentation)",
+                    code=409,
+                    reason="mandate_in_flight",
+                )
+        checkout_mandate, payment = await build_ap2_mandates(
+            checkout.raw,
+            signing_keys=session.profile.signing_keys,
+            signer=signer,
+            payee=options["payee"],
+            instrument=options["instrument"],
+            handler_id=options["handler_id"],
+            open_checkout_mandate=opened.checkout if opened else None,
+            open_payment_mandate=opened.payment if opened else None,
+            issued_at=options.get("issued_at"),
+            provider_nonce=options.get("provider_nonce"),
+        )
+        for reference in references:
+            self._presented[reference] = offer
+        return PaymentPlan(
+            payment=payment,
+            extension_fields=mandate_fields(checkout_mandate),
+            state=tuple(references),
+        )
+
+    async def payment_settled(
+        self, plan: PaymentPlan, *, result: Checkout | None, error: UCPError | None
+    ) -> None:
+        status = error.http_status if error is not None else None
+        if result is not None or (status is not None and 400 <= status < 500):
+            for reference in plan.state or ():
+                self._presented.pop(reference, None)
 
     def verify_response(
         self,

@@ -62,29 +62,44 @@ a mandate is answered with a signed Checkout Receipt (`typ: ap2-receipt+jwt`): u
 
 ```python
 from ucp.client import UCPClient
-from ap2 import PaymentInstrument
-from ap2.ucp import AP2ClientExtension, complete_ap2_checkout
+from ap2 import (
+    AllowedMerchantsConstraint,
+    AmountRangeConstraint,
+    PaymentInstrument,
+    issue_open_mandates,
+)
+from ap2.ucp import AP2ClientExtension
+
+# Trusted Surface (the user's device) delegates to the agent's mandate key.
+open_mandates = await issue_open_mandates(
+    user_signer=user_passkey,
+    agent_jwk=agent_mandate_key.public_jwk(),
+    checkout_constraints=[AllowedMerchantsConstraint(allowed=(merchant_party,))],
+    payment_constraints=[AmountRangeConstraint(max=50_00, currency="USD")],
+)
 
 async with UCPClient(
     agent_profile_url="https://agent.example/.well-known/ucp",
-    signer=agent_key,
-    extensions=[AP2ClientExtension()],  # declares AP2 + verifies merchant_authorization
+    signer=agent_request_key,  # RFC 9421 request signing
+    extensions=[AP2ClientExtension(signer=agent_mandate_key)],  # verifies + signs mandates
 ) as client:
     shop = await client.connect("https://shop.example")
     checkout = (
         await shop.create_checkout(line_items=[{"item": {"id": "sku"}, "quantity": 1}])
     ).data
-    done = await complete_ap2_checkout(
-        shop,
+    done = await shop.pay(
         checkout,
-        signer=agent_key,
         payee=merchant_party,
         instrument=PaymentInstrument(id="card-1", type="card"),
         handler_id="ap2",
-        open_checkout_mandate=open_checkout,  # Human-Not-Present: delegated open mandates
-        open_payment_mandate=open_payment,
+        open_mandates=open_mandates,  # omit, and pass signer=..., when the human is present
     )
 ```
+
+`pay()` enforces sequential presentation (SEC-24): an open mandate is never presented for a
+second checkout offer while a presentation is unresolved. Completion or any 4xx outcome (a
+rejection receipt, a decline) releases it; ambiguous failures (5xx, timeouts) keep it until
+`AP2ClientExtension.release()`. `complete_ap2_checkout()` remains as the lower-level helper.
 
 ---
 
@@ -94,7 +109,7 @@ async with UCPClient(
 |---|---|---|
 | `ap2` | `issue_open_mandate`, `close_mandate`, `closed_checkout_mandate`, `closed_payment_mandate`, `verify_checkout_mandate`, `verify_payment_mandate`, `issue_receipt`, `verify_receipt`, `minimize_presentation`, constraints | AP2 `v0.2` SD-JWT mandates, constraint checks, receipts, ledger |
 | `ap2.roles` | `issue_open_mandates` (Trusted Surface), `close_checkout_mandate` / `close_payment_mandate` (Shopping Agent), `verify_checkout_mandate` + `issue_checkout_receipt` (Merchant), `verify_payment_mandate` + `issue_payment_receipt` (Credential Provider), `verify_payment_receipt` (Payment Processor) | The same engine grouped by the five AP2 roles |
-| `ap2.ucp` | `AP2Extension`, `AP2PaymentPort`, `CheckoutMandateRejected`, `AP2ClientExtension`, `complete_ap2_checkout`, `build_ap2_mandates`, `sign/verify_merchant_authorization`, `verify_checkout_receipt`, `AP2_EXTENSION` | UCP binding of AP2 (merchant + agent) |
+| `ap2.ucp` | `AP2Extension`, `AP2PaymentPort`, `CheckoutMandateRejected`, `AP2ClientExtension` (a `PaymentExtension` for `MerchantSession.pay()`), `complete_ap2_checkout`, `build_ap2_mandates`, `sign/verify_merchant_authorization`, `verify_checkout_receipt`, `AP2_EXTENSION` | UCP binding of AP2 (merchant + agent) |
 | `ap2.testing` | `FakeAP2PaymentPort`, `create_fake_ap2_shop`, `DEMO_MERCHANT` | Test doubles layered on `ucp.testing` |
 | `ap2.schemas` | `build_json_schemas`, `export_schemas` | JSON Schema (Draft 2020-12) export of AP2 contract models |
 

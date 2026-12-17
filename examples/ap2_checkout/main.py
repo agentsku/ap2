@@ -19,7 +19,7 @@ from ucp.testing import FakeAgentIdentity, FakeIdempotencyStore, StaticProfileFe
 
 from ap2 import PaymentInstrument
 from ap2.testing import DEMO_MERCHANT, create_fake_ap2_shop
-from ap2.ucp import AP2ClientExtension, checkout_nonce, complete_ap2_checkout
+from ap2.ucp import AP2ClientExtension, checkout_nonce
 
 
 class BuyerKeys:
@@ -65,8 +65,7 @@ async def main() -> None:
         print(f"Checkout {checkout.id} sealed by merchant (nonce {checkout_nonce(checkout)})")
 
         completed = (
-            await complete_ap2_checkout(
-                merchant,
+            await merchant.pay(
                 checkout,
                 signer=buyer,  # human-present: the buyer signs both closed mandates
                 payee=DEMO_MERCHANT,

@@ -1,7 +1,7 @@
 import json
 
 import httpx2
-from ucp.client import CommerceClient
+from ucp.client import UCPClient
 from ucp.protocol import DEFAULT_AGENT_CAPABILITIES, AgentProfile, AllowlistHostPolicy
 from ucp.testing import fake_payment
 
@@ -147,45 +147,47 @@ async def test_negotiate_search_lookup_and_checkout_over_mcp() -> None:
         supported_capabilities=DEFAULT_AGENT_CAPABILITIES | {AP2_EXTENSION},
     )
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
-        client = CommerceClient(policy=policy, agent=agent, http=http)
-        session = await client.negotiate("shop.example")
+        client = UCPClient(
+            agent_profile_url=agent.profile_url, policy=policy, agent=agent, http=http
+        )
+        session = (await client.connect("shop.example")).negotiated
         assert session.supports(AP2_EXTENSION) is True
-        await client.discover("shop.example")
-        await client.discover("shop.example", force_refresh=True)
+        await client.profile("shop.example")
+        await client.profile("shop.example", force_refresh=True)
 
-        res = await client.search_catalog("shop.example", "runner")
+        res = await (await client.connect("shop.example")).search_catalog("runner")
         assert len(res.data) == 1
         assert res.data[0].variants[0].price.amount_minor == 7950
         assert res.messages[0].message == "Live inventory"
 
-        looked_up = await client.get_product("shop.example", "item-1")
+        looked_up = await (await client.connect("shop.example")).get_product("item-1")
         assert looked_up.data is not None
         assert looked_up.data.item_id == "item-1"
 
-        created = await client.create_checkout(
-            "shop.example",
+        created = await (await client.connect("shop.example")).create_checkout(
             line_items=[{"sku_id": "sku-42", "quantity": 1}],
             buyer={"email": "a@example.com"},
         )
         assert created.data.id == "chk-1"
-        await client.create_checkout(
-            "shop.example", line_items=[{"sku_id": "sku-42", "quantity": 1}]
+        await (await client.connect("shop.example")).create_checkout(
+            line_items=[{"sku_id": "sku-42", "quantity": 1}]
         )
 
-        fetched = await client.get_checkout("shop.example", "chk-1")
+        fetched = await (await client.connect("shop.example")).get_checkout("chk-1")
         assert fetched.data.status == "ready_for_complete"
 
-        completed = await client.complete_checkout(
-            "shop.example",
+        completed = await (await client.connect("shop.example")).complete_checkout(
             "chk-1",
             payment=fake_payment("tok"),
             extension_fields=mandate_fields("open~d~~closed~d~"),
             require_capability=AP2_EXTENSION,
         )
         assert completed.data.status == "completed"
-        await client.complete_checkout("shop.example", "chk-1", payment=fake_payment("tok"))
+        await (await client.connect("shop.example")).complete_checkout(
+            "chk-1", payment=fake_payment("tok")
+        )
 
-        canceled = await client.cancel_checkout("shop.example", "chk-1")
+        canceled = await (await client.connect("shop.example")).cancel_checkout("chk-1")
         assert canceled.data.status == "canceled"
 
     search_args = arguments["search_catalog"][0]
