@@ -165,7 +165,8 @@ async def test_invalid_mutations_and_decline():
         await shop.handle_operation(
             "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
         )
-    with pytest.raises(ConflictError):
+    # BUG-08: the declined checkout was re-offered, so a retry reaches the provider again.
+    with pytest.raises(UCPError, match="declined"):
         await shop.handle_operation(
             "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
         )
@@ -219,9 +220,9 @@ async def test_ap2_requires_both_proofs_and_exact_instrument():
         await attempt(payment)
     assert isinstance(shop.payment, FakePaymentPort)
     assert not shop.payment._records
-    assert (await shop.handle_operation("get_checkout", {"id": created["id"]}, CTX))[
-        "status"
-    ] == "incomplete"
+    reoffered = await shop.handle_operation("get_checkout", {"id": created["id"]}, CTX)
+    assert reoffered["status"] == "ready_for_complete"  # BUG-08: re-offered, freshly sealed
+    assert reoffered["ap2"]["nonce"] != created["ap2"]["nonce"]
 
 
 async def test_restart_cannot_downgrade_or_replace_buyer_key():

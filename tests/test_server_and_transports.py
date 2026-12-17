@@ -251,7 +251,10 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
             ctx,
         )
     after = await shop.handle_operation("get_checkout", {"id": cid}, ctx)
-    assert after["status"] == "incomplete"
+    # BUG-08: rolled back and re-offered with a fresh seal, so the spent mandate is useless.
+    assert after["status"] == "ready_for_complete"
+    assert after["ap2"]["nonce"] != created["ap2"]["nonce"]
+    assert after["ap2"]["merchant_authorization"] != created["ap2"]["merchant_authorization"]
 
     # Outbox retry when first attempt returns 500
     from ucp.server import OutboxEvent
