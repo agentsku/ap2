@@ -18,6 +18,7 @@ from ucp.jose import (
     jws_sign,
     published_jwks,
 )
+from ucp.testing import fake_payment
 
 from ap2 import (
     SDJWT,
@@ -369,7 +370,12 @@ async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None
     stale = await close_mandate(closed_checkout_mandate(signed), signer=buyer.key, nonce="wrong")
     with pytest.raises(CheckoutMandateRejected) as rejected:
         await shop.handle_operation(
-            "complete_checkout", {"id": created["id"], "checkout": mandate_fields(stale)}, CTX
+            "complete_checkout",
+            {
+                "id": created["id"],
+                "checkout": {**mandate_fields(stale), "payment": fake_payment()},
+            },
+            CTX,
         )
     error_receipt = verify_checkout_receipt(
         rejected.value.details["ap2"]["checkout_receipt"], signing_keys=keys
@@ -380,7 +386,12 @@ async def test_merchant_returns_checkout_receipts_on_accept_and_reject() -> None
     # Garbage that is not a presentation gets no receipt (nothing to reference).
     with pytest.raises(CheckoutMandateRejected) as garbage:
         await shop.handle_operation(
-            "complete_checkout", {"id": created["id"], "checkout": mandate_fields("x")}, CTX
+            "complete_checkout",
+            {
+                "id": created["id"],
+                "checkout": {**mandate_fields("x"), "payment": fake_payment()},
+            },
+            CTX,
         )
     assert garbage.value.details == {}
 
@@ -424,7 +435,14 @@ async def test_payment_failures_carry_no_checkout_receipt() -> None:
                 "checkout": {
                     **mandate_fields(good),
                     "payment": {
-                        "instruments": [{"id": "i", "type": "card", "credential": {"token": "t"}}]
+                        "instruments": [
+                            {
+                                "id": "i",
+                                "handler_id": "h",
+                                "type": "card",
+                                "credential": {"type": "PAYMENT_GATEWAY", "token": "t"},
+                            }
+                        ]
                     },
                 },
             },

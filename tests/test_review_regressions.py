@@ -5,7 +5,13 @@ from ucp.core import ConflictError, RequestContext, UCPError
 from ucp.jose import LocalSigner, published_jwks
 from ucp.protocol import verify_order_webhook
 from ucp.server import KeyRing, RequestPipeline, Shop, dispatch_outbox
-from ucp.testing import FakeAgentIdentity, FakePaymentPort, StaticProfileFetcher, create_fake_shop
+from ucp.testing import (
+    FakeAgentIdentity,
+    FakePaymentPort,
+    StaticProfileFetcher,
+    create_fake_shop,
+    fake_payment,
+)
 from ucp.testing.stores import FakeIdempotencyStore
 from ucp.transports import rest
 from ucp.transports._asgi import decode_asgi_headers, read_asgi_body
@@ -83,7 +89,7 @@ async def test_signed_checkout_rotation_and_webhook():
             with pytest.raises(UCPError) as err:
                 await merchant.complete_checkout(
                     current.id,
-                    payment={},
+                    payment=fake_payment(),
                     extension_fields=mandate_fields(bad),
                     require_capability=AP2_EXTENSION,
                     idempotency_key="pay",
@@ -156,12 +162,18 @@ async def test_invalid_mutations_and_decline():
             await shop.handle_operation("create_checkout", {"checkout": {"line_items": lines}}, CTX)
     assert await shop.handle_operation("get_checkout", {"id": created["id"]}, CTX) == created
     with pytest.raises(UCPError, match="declined"):
-        await shop.handle_operation("complete_checkout", {"id": created["id"]}, CTX)
+        await shop.handle_operation(
+            "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
+        )
     with pytest.raises(ConflictError):
-        await shop.handle_operation("complete_checkout", {"id": created["id"]}, CTX)
+        await shop.handle_operation(
+            "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
+        )
     shop.payment = None
     with pytest.raises(UCPError, match="provider"):
-        await shop.handle_operation("complete_checkout", {"id": created["id"]}, CTX)
+        await shop.handle_operation(
+            "complete_checkout", {"id": created["id"], "checkout": {"payment": fake_payment()}}, CTX
+        )
     with pytest.raises(ValueError):
         Shop(extensions=[AP2Extension(merchant=Party(name="only"), user_keys=Buyer())])
     with pytest.raises(UCPError):
@@ -189,10 +201,11 @@ async def test_ap2_requires_both_proofs_and_exact_instrument():
             CTX,
         )
 
+    # Malformed payments fail request validation before any mandate work (PROTO-05).
     for invalid in [{}, {"instruments": [{}]}]:
         with pytest.raises(UCPError) as err:
             await attempt(invalid)
-        assert err.value.reason == "mandate_required"
+        assert err.value.reason == "invalid_request"
     payment = await build_ap2_payment(
         created,
         signing_keys=keys,
@@ -247,7 +260,9 @@ async def test_restart_cannot_downgrade_or_replace_buyer_key():
     ]:
         with pytest.raises(UCPError) as err:
             await restarted.handle_operation(
-                "complete_checkout", {"id": cid, "checkout": patch}, CTX
+                "complete_checkout",
+                {"id": cid, "checkout": {"payment": fake_payment(), **patch}},
+                CTX,
             )
         assert err.value.reason == reason
     assert isinstance(first.payment, FakePaymentPort)

@@ -12,7 +12,7 @@ import pytest
 from ucp.core import ConflictError, RequestContext, UCPError
 from ucp.jose import LocalSigner, published_jwks
 from ucp.server import CheckoutExtension, Shop
-from ucp.testing import FakePaymentPort, create_fake_shop
+from ucp.testing import FakePaymentPort, create_fake_shop, fake_payment
 
 from ap2 import Party, PaymentInstrument, close_mandate, closed_checkout_mandate
 from ap2.schemas import SCHEMA_MODELS, build_json_schemas, export_schemas
@@ -50,7 +50,7 @@ async def _mandate(shop: Shop, created: dict[str, Any], buyer: Buyer) -> str:
 
 
 def _complete(cid: str, patch: dict[str, Any]) -> dict[str, Any]:
-    return {"id": cid, "checkout": patch}
+    return {"id": cid, "checkout": {"payment": fake_payment(), **patch}}
 
 
 def test_extension_protocol_and_configuration() -> None:
@@ -69,8 +69,8 @@ def test_extension_protocol_and_configuration() -> None:
         )
     with pytest.raises(ValueError, match="merchant identity"):
         ext.validate(None)
-    with pytest.raises(ValueError, match="merchant identity"):
-        AP2Extension(merchant=Party(name="nameless"), user_keys=Buyer()).validate(key)
+    with pytest.raises(ValueError, match="id or a website"):
+        Party(name="nameless")
 
     optional = AP2Extension(merchant=DEMO_MERCHANT, user_keys=Buyer(), policy="optional")
     negotiated = RequestContext(

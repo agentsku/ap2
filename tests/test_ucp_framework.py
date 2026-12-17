@@ -3,6 +3,7 @@ import json
 import httpx2
 from ucp.client import CommerceClient
 from ucp.protocol import DEFAULT_AGENT_CAPABILITIES, AgentProfile, AllowlistHostPolicy
+from ucp.testing import fake_payment
 
 from ap2.ucp import AP2_EXTENSION, mandate_fields
 
@@ -177,12 +178,12 @@ async def test_negotiate_search_lookup_and_checkout_over_mcp() -> None:
         completed = await client.complete_checkout(
             "shop.example",
             "chk-1",
-            payment={"token": "tok"},
+            payment=fake_payment("tok"),
             extension_fields=mandate_fields("open~d~~closed~d~"),
             require_capability=AP2_EXTENSION,
         )
         assert completed.data.status == "completed"
-        await client.complete_checkout("shop.example", "chk-1", payment={"token": "tok"})
+        await client.complete_checkout("shop.example", "chk-1", payment=fake_payment("tok"))
 
         canceled = await client.cancel_checkout("shop.example", "chk-1")
         assert canceled.data.status == "canceled"
@@ -195,7 +196,7 @@ async def test_negotiate_search_lookup_and_checkout_over_mcp() -> None:
     complete_args = arguments["complete_checkout"][0]
     assert complete_args["id"] == "chk-1"
     assert complete_args["checkout"] == {
-        "payment": {"token": "tok"},
+        "payment": fake_payment("tok"),
         "ap2": {"checkout_mandate": "open~d~~closed~d~"},
     }
     assert complete_args["meta"]["idempotency-key"]

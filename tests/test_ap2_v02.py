@@ -237,7 +237,7 @@ async def test_human_present_checkout_and_payment_flow() -> None:
 async def test_human_not_present_delegated_checkout() -> None:
     cjwt = await _checkout_jwt(items=[("sku-red", 1, 3000), ("sku-blue", 2, 2500)])
     open_mandate = await _open_checkout(
-        AllowedMerchantsConstraint(allowed=(Party(name="Other"), SHOP)),
+        AllowedMerchantsConstraint(allowed=(Party(name="Other", id="other"), SHOP)),
         LineItemsConstraint(
             items=(
                 LineItemRequirement(
@@ -792,7 +792,8 @@ async def test_strict_ap2_inputs_and_quantities():
         _verify_checkout(await _raw_closed({"nonce": "არასწორი"}))
     with pytest.raises(MandateVerificationError):
         _verify_checkout("a~ღ~")
-    assert not Party(name="Shop").matches(Party(name="Shop"))
+    with pytest.raises(ValueError, match="id or a website"):
+        Party(name="Shop")
     assert not Party(website="https://bad:port").matches(SHOP)
     opened = await _open_checkout(
         LineItemsConstraint(

@@ -70,6 +70,12 @@ class Party(_Strict):
     name: str | None = None
     website: str | None = None
 
+    @model_validator(mode="after")
+    def _identified(self) -> Party:
+        if not self.id and not self.website:
+            raise ValueError("A Party needs an id or a website (a name alone identifies no one)")
+        return self
+
     def matches(self, other: Party) -> bool:
         """Match by id when both have one, else by website host."""
         if self.id and other.id:

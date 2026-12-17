@@ -9,6 +9,7 @@ from ucp.protocol import (
     AllowlistHostPolicy,
     UCPError,
 )
+from ucp.testing import fake_payment
 
 from ap2.ucp import (
     AP2_EXTENSION,
@@ -80,7 +81,7 @@ async def test_client_complete_checkout_requires_negotiated_ap2() -> None:
             await client.complete_checkout(
                 "shop.example",
                 "chk-1",
-                payment={},
+                payment=fake_payment(),
                 extension_fields=mandate_fields("x~"),
                 require_capability=AP2_EXTENSION,
             )

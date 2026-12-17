@@ -12,6 +12,7 @@ from ucp.server import KeyRing, Shop, dispatch_outbox
 from ucp.testing import (
     FakeCatalogPort,
     FakeCheckoutPort,
+    fake_payment,
 )
 from ucp.testing.stores import FakeOutboxStore
 
@@ -71,7 +72,7 @@ async def test_shop_ap2_mandate_lock_and_verification() -> None:
     with pytest.raises(UCPError) as exc_info:
         await shop.handle_operation(
             "complete_checkout",
-            {"id": created["id"], "checkout": {"payment": {}}},
+            {"id": created["id"], "checkout": {"payment": fake_payment()}},
             downgraded_ctx,
         )
     assert exc_info.value.reason == "mandate_required"
@@ -147,7 +148,10 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
     with pytest.raises(UCPError) as exc:
         await shop.handle_operation(
             "complete_checkout",
-            {"id": cid, "checkout": {"payment": {}, "ap2": {"checkout_mandate": "x~y~"}}},
+            {
+                "id": cid,
+                "checkout": {"payment": fake_payment(), "ap2": {"checkout_mandate": "x~y~"}},
+            },
             ctx,
         )
     assert exc.value.reason == "mandate_invalid_signature"
@@ -173,7 +177,7 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
             {
                 "id": cid,
                 "checkout": {
-                    "payment": {},
+                    "payment": fake_payment(),
                     "ap2": {"checkout_mandate": expired_pres},
                 },
             },
@@ -203,7 +207,7 @@ async def test_ap2_error_codes_payment_failure_and_outbox_retry() -> None:
             {
                 "id": cid,
                 "checkout": {
-                    "payment": {},
+                    "payment": fake_payment(),
                     "ap2": {"checkout_mandate": wrong_pres},
                 },
             },
