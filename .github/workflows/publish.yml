@@ -28,7 +28,7 @@ jobs:
           path: ucp
           token: ${{ secrets.UCP_READ_TOKEN || github.token }}
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: ap2/uv.lock
