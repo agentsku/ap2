@@ -8,7 +8,7 @@ resolution-markers = [
 
 [[package]]
 name = "agentsku-ap2"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "agentsku-ucp" },
@@ -56,7 +56,7 @@ dev = [
 
 [[package]]
 name = "agentsku-ucp"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "../ucp" }
 dependencies = [
     { name = "http-sf" },

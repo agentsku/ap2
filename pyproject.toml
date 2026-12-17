@@ -1,6 +1,6 @@
 [project]
 name = "agentsku-ap2"
-version = "0.1.0"
+version = "0.1.1"
 description = "Agent Payments Protocol (AP2 v0.2) for Python — SD-JWT open/closed checkout & payment mandates, receipts, role verifiers, and the UCP `dev.ucp.common.payment.ap2_mandate` extension."
 readme = "README.md"
 license = "MIT"
